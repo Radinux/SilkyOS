@@ -15,6 +15,7 @@ uint32_t lvglDebutAppui();
 uint32_t lvglInactivite();                    // ms depuis la dernière action de l'utilisateur
 void     lvglSetVeille(bool enVeille);        // En veille, les entrées ne servent qu'à réveiller
 bool     lvglPopReveil();                     // Vrai une fois si l'utilisateur a réveillé l'écran
+void     lvglGarderEveille();                 // Repousse la veille, comme si l'utilisateur agissait (lampe...)
 
 // Capture de l'encodeur (jeux) : les crans et les clics vont à l'app, plus à LVGL.
 // L'appui moyen (retour) et long (menu) continuent de fonctionner normalement.

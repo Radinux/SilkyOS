@@ -6,6 +6,7 @@
 #include "Encoder.h"
 #include "Storage.h"
 #include "Battery.h"
+#include "Bluetooth.h"
 #include "Meteo.h"
 #include "Network.h"
 #include "Rollback.h"
@@ -32,6 +33,7 @@ void setup() {
   batteryInit();        // Première mesure de la batterie
   meteoInit();          // Mutex + ville sauvegardée (AVANT la tâche réseau qui s'en sert)
   netInit();            // Tâche réseau sur le cœur 0
+  btInit();             // Bluetooth : visible par Gadgetbridge
   lvglInit();           // LVGL : affichage, thème, entrées
   uiInit();             // Démarrage puis launcher
 

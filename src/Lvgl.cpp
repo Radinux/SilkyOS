@@ -198,6 +198,8 @@ uint32_t lvglDebutAppui()   { return debutAppui; }
 // ---------- Veille ----------
 uint32_t lvglInactivite() { return millis() - derniereActivite; }
 
+void lvglGarderEveille() { derniereActivite = millis(); }
+
 void lvglSetVeille(bool v) {
   enVeille = v;
   if (!v) derniereActivite = millis();   // Au réveil, le compte à rebours repart de zéro

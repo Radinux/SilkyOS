@@ -9,6 +9,7 @@
 #include "Web.h"
 #include "Rollback.h"
 #include "Fota.h"
+#include "Bluetooth.h"
 
 enum Etat : uint8_t { ETAT_OFF, ETAT_CONNEXION, ETAT_CONNECTE, ETAT_ECHEC, ETAT_PORTAIL };
 
@@ -124,6 +125,7 @@ static void tacheReseau(void *) {
     if (serveurActif) { serveur.handleClient(); ElegantOTA.loop(); }
     if (etat == ETAT_CONNECTE) meteoTache();      // Télécharge la météo quand c'est l'heure
     if (etat == ETAT_CONNECTE) fotaTache();       // Vérifie s'il existe un firmware plus récent
+    btTache();                                     // Messages Bluetooth, même WiFi coupé
 
     // Diagnostic : plus petite marge de pile jamais atteinte par cette tâche
     // (sous ESP-IDF, uxTaskGetStackHighWaterMark renvoie directement des octets)
@@ -188,3 +190,4 @@ const char *netGetStatusText() {
 uint8_t netOtaEtat()      { return otaEtat; }
 uint8_t netOtaPourcent()  { return otaPourcent; }
 void    netOtaAcquitter() { otaEtat = OTA_AUCUN; }
+void netOtaSignaler(uint8_t e, uint8_t p) { otaPourcent = p; otaEtat = e; }

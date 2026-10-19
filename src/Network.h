@@ -11,6 +11,7 @@ bool        netIsConnected();
 String      netGetIP();
 String      netGetSSID();
 const char *netGetStatusText();
+void netOtaSignaler(uint8_t etat, uint8_t pourcent);   // Pour le FOTA : pilote l'écran de mise à jour
 
 enum EtatOta { OTA_AUCUN = 0, OTA_EN_COURS, OTA_REUSSI, OTA_ECHEC };
 

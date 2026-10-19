@@ -33,6 +33,12 @@ h1{font-size:30px;margin:8px 0 2px}h1 span{color:var(--accent)}
 input{flex:1;padding:12px;border-radius:10px;border:0;background:var(--carte2);color:var(--texte);font-size:16px}
 button{padding:12px 14px;border-radius:10px;border:0;background:var(--accent);color:#fff;font-size:15px;cursor:pointer}
 .choix{display:block;width:100%;margin-top:6px;background:var(--carte2);text-align:left}
+.villes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:12px}
+.ville{background:var(--carte2);border-radius:12px;padding:10px}
+.ville .nom{font-weight:600}.ville .t{font-size:24px;font-weight:700;margin:2px 0}
+.ville .actions{display:flex;gap:6px;margin-top:6px}
+.ville .actions button{flex:1;padding:6px;font-size:13px;background:#3a3a3c}
+.principale{outline:2px solid var(--accent)}
 a{color:var(--accent)}
 </style></head><body>
 <h1>Silky<span>OS</span></h1><div class="sous" id="version">...</div>
@@ -49,8 +55,10 @@ a{color:var(--accent)}
  <div class="temp" id="temp">--</div>
  <div class="valeur" id="desc"></div>
  <div class="petit" id="details"></div>
+ <div class="villes" id="villes"></div>
+ <div class="petit" id="compte"></div>
  <div class="ligne">
-  <input id="q" placeholder="Chercher une ville..." onkeydown="if(event.key==='Enter')chercher()">
+  <input id="q" placeholder="Ajouter une ville..." onkeydown="if(event.key==='Enter')chercher()">
   <button onclick="chercher()">Chercher</button>
  </div>
  <div id="resultats"></div>
@@ -82,18 +90,52 @@ async function maj() {
     $('reset').textContent  = 'Dernier reset : ' + e.reset;
 
     const m = e.meteo;
-    $('ville').textContent = m.ville || 'Météo';
+    $('ville').textContent = m.ville ? m.ville + ' (principale)' : 'Météo';
     if (m.valide) {
       $('temp').textContent    = m.temp + ' °C';
       $('desc').textContent    = m.desc;
-      $('details').textContent = 'Humidité ' + m.humidite + ' %  ·  Vent ' + m.vent +
-                                 ' km/h  ·  il y a ' + Math.round(m.age / 60) + ' min';
+      $('details').textContent = 'Humidité ' + m.humidite + ' %  ·  Vent ' + m.vent + ' km/h  ·  Pluie ' +
+                                 m.pluie + ' %  ·  ' + (m.source ? 'téléphone' : 'WiFi') +
+                                 ', il y a ' + Math.round(m.age / 60) + ' min';
     } else {
       $('temp').textContent    = '--';
-      $('desc').textContent    = m.ville ? 'Téléchargement...' : 'Choisis une ville ci-dessous';
+      $('desc').textContent    = m.ville ? 'Téléchargement...' : 'Ajoute une ville ci-dessous';
       $('details').textContent = '';
     }
+    afficherVilles(e.villes, e.max);
   } catch (err) {}
+}
+
+// Les petites cartes des villes, avec leurs boutons
+function afficherVilles(villes, max) {
+  const zone = $('villes');
+  zone.innerHTML = '';
+  villes.forEach((v, i) => {
+    const c = document.createElement('div');
+    c.className = 'ville' + (i === 0 ? ' principale' : '');
+    c.innerHTML = '<div class="nom"></div><div class="t"></div><div class="petit"></div><div class="actions"></div>';
+    c.querySelector('.nom').textContent = v.nom;
+    c.querySelector('.t').textContent   = v.valide ? v.temp + ' °C' : '--';
+    c.querySelector('.petit').textContent = v.valide ? v.desc : 'En attente...';
+    const a = c.querySelector('.actions');
+    if (i > 0) a.appendChild(bouton('★ Principale', () => action('/api/principale', i)));
+    a.appendChild(bouton('✕ Retirer', () => action('/api/supprimer', i)));
+    zone.appendChild(c);
+  });
+  $('compte').textContent = villes.length + ' / ' + max + ' villes' +
+                            (villes.length >= max ? ' : retire une ville pour en ajouter une' : '');
+}
+
+function bouton(texte, clic) {
+  const b = document.createElement('button');
+  b.textContent = texte;
+  b.onclick = clic;
+  return b;
+}
+
+async function action(route, i) {
+  await fetch(route, {method: 'POST', body: new URLSearchParams({i})});
+  maj();
 }
 
 // Recherche directement auprès d'Open-Meteo : SilkyOS ne reçoit que la ville choisie
@@ -118,13 +160,15 @@ async function chercher() {
 async function choisir(nom, lat, lon) {
   // Les polices de SilkyOS n'ont pas d'accents : "Pont-à-Mousson" devient "Pont-a-Mousson"
   nom = nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').slice(0, 31);
-  await fetch('/api/ville', {
+  const r = await fetch('/api/ville', {
     method: 'POST',
     headers: {'Content-Type': 'application/x-www-form-urlencoded'},
     body: new URLSearchParams({nom, lat, lon})
   });
-  $('resultats').textContent = 'Ville enregistrée : ' + nom;
-  setTimeout(maj, 3000);
+  $('resultats').textContent = r.ok ? 'Ville ajoutée : ' + nom : 'Liste pleine : retire une ville d\'abord';
+  $('q').value = '';
+  maj();
+  setTimeout(maj, 4000);
 }
 
 async function actualiser() {
@@ -174,7 +218,25 @@ static void apiEtat() {
     mt["desc"]     = meteoDescription(m.code);
     mt["humidite"] = m.humidite;
     mt["vent"]     = m.vent;
+    mt["pluie"]    = m.pluie;
+    mt["source"]   = m.source;
     mt["age"]      = (millis() - m.majMillis) / 1000;
+  }
+
+  // Toutes les villes, pour les petites cartes
+  doc["max"] = METEO_MAX_VILLES;
+  JsonArray liste = doc["villes"].to<JsonArray>();
+  uint8_t n = meteoNbVilles();
+  for (uint8_t i = 0; i < n; i++) {
+    Meteo v;
+    bool valide = meteoGetVille(i, &v);
+    JsonObject o = liste.add<JsonObject>();
+    o["nom"]    = v.ville;
+    o["valide"] = valide;
+    if (valide) {
+      o["temp"] = v.temp;
+      o["desc"] = meteoDescription(v.code);
+    }
   }
 
   String json;
@@ -187,7 +249,22 @@ static void apiVille() {
     srv->send(400, "text/plain", "Parametres manquants");
     return;
   }
-  meteoDefinirVille(srv->arg("nom").c_str(), srv->arg("lat").toFloat(), srv->arg("lon").toFloat());
+  if (!meteoAjouterVille(srv->arg("nom").c_str(), srv->arg("lat").toFloat(), srv->arg("lon").toFloat())) {
+    srv->send(409, "text/plain", "Liste pleine");
+    return;
+  }
+  srv->send(200, "application/json", "{\"ok\":true}");
+}
+
+static void apiSupprimer() {
+  if (!srv->hasArg("i")) { srv->send(400, "text/plain", "Parametre manquant"); return; }
+  meteoSupprimerVille(srv->arg("i").toInt());
+  srv->send(200, "application/json", "{\"ok\":true}");
+}
+
+static void apiPrincipale() {
+  if (!srv->hasArg("i")) { srv->send(400, "text/plain", "Parametre manquant"); return; }
+  meteoMettreEnTete(srv->arg("i").toInt());
   srv->send(200, "application/json", "{\"ok\":true}");
 }
 
@@ -201,5 +278,7 @@ void webInit(WebServer &serveur) {
   serveur.on("/",               HTTP_GET,  pageAccueil);
   serveur.on("/api/etat",       HTTP_GET,  apiEtat);
   serveur.on("/api/ville",      HTTP_POST, apiVille);
+  serveur.on("/api/supprimer",  HTTP_POST, apiSupprimer);
+  serveur.on("/api/principale", HTTP_POST, apiPrincipale);
   serveur.on("/api/actualiser", HTTP_POST, apiActualiser);
 }
