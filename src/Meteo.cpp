@@ -8,7 +8,6 @@
 
 static const uint32_t PERIODE_MAJ  = 30UL * 60 * 1000;      // Une mise à jour toutes les 30 min
 static const uint32_t DELAI_ESSAI  = 60UL * 1000;           // Après un échec : nouvel essai 1 min plus tard
-static const uint32_t GARDE_PREVIS = 12UL * 60 * 60 * 1000; // Prévisions WiFi gardées 12 h après une màj téléphone
 
 struct Ville {
   Meteo m;                    // Le nom de la ville est dans m.ville
@@ -156,50 +155,48 @@ void meteoMettreEnTete(uint8_t i) {
   sauver();
 }
 
-// ---------- Météo du téléphone (Bluetooth) ----------
-void meteoDepuisTelephone(const char *ville, int16_t temp, int16_t tmin, int16_t tmax,
-                          uint8_t humidite, int16_t vent, uint8_t code,
-                          uint8_t pluie, uint8_t uv) {
-  if (!ville[0]) return;
-
+// ---------- App Compagnon (Bluetooth) ----------
+bool meteoCoordVille(uint8_t i, char *nom, size_t taille, float *lat, float *lon) {
   verrouiller();
-  int8_t i = chercherVille(ville);
-  bool nouvelle = false;
+  bool ok = i < nbVilles && villes[i].coord;
+  if (ok) {
+    strlcpy(nom, villes[i].m.ville, taille);
+    *lat = villes[i].lat;
+    *lon = villes[i].lon;
+  }
+  deverrouiller();
+  return ok;
+}
+
+void meteoDepuisTelephone(const Meteo &recue, float lat, float lon, bool avecCoord) {
+  verrouiller();
+  int8_t i = chercherVille(recue.ville);
+  bool aSauver = false;
   if (i < 0) {
     if (nbVilles >= METEO_MAX_VILLES) {
       deverrouiller();
-      Serial.printf("[Meteo] %s ignoree : liste pleine\n", ville);
+      Serial.printf("[Meteo] %s ignoree : liste pleine\n", recue.ville);
       return;
     }
     i = nbVilles++;
-    villes[i] = {};                          // Sans coordonnées : mise à jour par le téléphone seulement
-    strlcpy(villes[i].m.ville, ville, sizeof(villes[i].m.ville));
-    nouvelle = true;
+    villes[i] = {};
+    aSauver = true;                          // Le nom reste dans la liste après un redémarrage
+  }
+  if (avecCoord && !villes[i].coord) {
+    villes[i].lat   = lat;
+    villes[i].lon   = lon;
+    villes[i].coord = true;
+    aSauver = true;
   }
 
-  Meteo &m = villes[i].m;
-  // Les prévisions de demain et après-demain viennent du WiFi : on les garde si elles sont récentes
-  bool garderPrevis = m.valide && m.nbJours == 3 && m.source == SOURCE_WIFI &&
-                      millis() - m.majMillis < GARDE_PREVIS;
-
-  m.temp         = temp;
-  m.humidite     = humidite;
-  m.vent         = vent;
-  m.code         = code;
-  m.pluie        = pluie;
-  m.uv           = uv;
-  m.tmin[0]      = tmin;
-  m.tmax[0]      = tmax;
-  m.codeJour[0]  = code;
-  m.pluieJour[0] = pluie;
-  if (!garderPrevis) m.nbJours = 1;
-  m.source    = SOURCE_TELEPHONE;
-  m.valide    = true;
-  m.majMillis = millis();
+  villes[i].m           = recue;
+  villes[i].m.source    = SOURCE_TELEPHONE;
+  villes[i].m.valide    = true;
+  villes[i].m.majMillis = millis();
   deverrouiller();
 
-  if (nouvelle) sauver();                    // Le nom reste dans la liste après un redémarrage
-  Serial.printf("[Meteo] %s (telephone) : %d C, %s\n", ville, temp, meteoDescription(code));
+  if (aSauver) sauver();
+  Serial.printf("[Meteo] %s (telephone) : %d C, %s\n", recue.ville, recue.temp, meteoDescription(recue.code));
 }
 
 // ---------- Téléchargement (tâche réseau) ----------

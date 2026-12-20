@@ -78,7 +78,7 @@ static void majDetail(lv_timer_t *) {
   lv_label_set_text_fmt(dDetails, "Humidite %u %%   Pluie %u %%\nVent %d km/h   UV %u",
                         m.humidite, m.pluie, m.vent, m.uv);
 
-  // --- Prévisions : 3 jours en WiFi, seulement aujourd'hui par le téléphone ---
+  // --- Prévisions : 3 jours ---
   struct tm t;
   bool heure = clockGet(&t);
   uint8_t nb = m.nbJours ? min(m.nbJours, (uint8_t)3) : 1;
@@ -91,7 +91,6 @@ static void majDetail(lv_timer_t *) {
              nom, m.tmin[i], m.tmax[i], m.pluieJour[i]);
     strlcat(texte, ligne, sizeof(texte));
   }
-  if (nb < 3) strlcat(texte, "\n(demain : en WiFi)", sizeof(texte));
   lv_label_set_text(dPrevi, texte);
 }
 
@@ -214,7 +213,7 @@ static void majGrille(lv_timer_t *) {
 
   if (n == 0) {
     if (wifi)    lv_label_set_text_fmt(labelEtat, "Ajoute des villes sur\nhttp://%s", netGetIP().c_str());
-    else if (bt) lv_label_set_text(labelEtat, "Telephone connecte :\nactualise Breezy");
+    else if (bt) lv_label_set_text(labelEtat, "Telephone connecte :\nsynchro en cours...");
     else         lv_label_set_text(labelEtat, "Ajoute des villes sur\nla page web (WiFi)");
   } else if (!aucune) {
     char age[24];
@@ -223,7 +222,7 @@ static void majGrille(lv_timer_t *) {
   } else if (wifi) {
     lv_label_set_text(labelEtat, "Telechargement...");
   } else if (bt) {
-    lv_label_set_text(labelEtat, "Telephone connecte :\nactualise Breezy");
+    lv_label_set_text(labelEtat, "Telephone connecte :\nsynchro en cours...");
   } else {
     lv_label_set_text(labelEtat, "En attente du WiFi\nou du telephone");
   }
@@ -234,11 +233,9 @@ static void actualiserCb(lv_event_t *) {
   if (netIsConnected()) {
     meteoDemanderMaj();                           // La tâche réseau s'en chargera
     lv_label_set_text(labelEtat, "Actualisation...");
-  } else if (btConnecte()) {
-    // En Bluetooth, c'est le téléphone qui décide quand il envoie la météo
-    lv_label_set_text(labelEtat, "Sans WiFi : actualise\nBreezy sur le telephone");
   } else {
-    lv_label_set_text(labelEtat, "Ni WiFi ni telephone");
+    // Sans WiFi, c'est l'app Compagnon qui apporte la météo (toutes les 30 min)
+    lv_label_set_text(labelEtat, "Sans WiFi : synchro\npar le telephone");
   }
 }
 
@@ -296,7 +293,7 @@ void meteoCreate(lv_obj_t *contenu) {
   if (nbAffichees == 0) {
     lv_obj_t *info = creerInfo(contenu, "Aucune ville");
     lv_label_set_text(info, "En WiFi : ajoute jusqu'a 6 villes sur la page web.\n"
-                            "En Bluetooth : la ville de Breezy arrive toute seule.");
+                            "Sinon, l'app Compagnon envoie la meteo de ta position.");
     lv_obj_set_style_text_font(info, &lv_font_montserrat_12, 0);
   } else {
     // Grille : 2 colonnes en portrait, 3 en paysage

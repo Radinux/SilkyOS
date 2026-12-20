@@ -7,7 +7,7 @@ static const uint8_t METEO_MAX_VILLES = 6;
 
 enum SourceMeteo : uint8_t {
   SOURCE_WIFI      = 0,       // Open-Meteo, téléchargé par SilkyOS (3 jours de prévisions)
-  SOURCE_TELEPHONE = 1,       // Gadgetbridge en Bluetooth (seulement aujourd'hui)
+  SOURCE_TELEPHONE = 1,       // App Compagnon en Bluetooth (Open-Meteo aussi, via le téléphone)
 };
 
 struct Meteo {
@@ -22,7 +22,7 @@ struct Meteo {
   int16_t  tmin[3], tmax[3];  // Aujourd'hui, demain, après-demain
   uint8_t  codeJour[3];
   uint8_t  pluieJour[3];      // Risque de pluie par jour, %
-  uint8_t  nbJours;           // Jours de prévisions valables : 3 (WiFi) ou 1 (téléphone seul)
+  uint8_t  nbJours;           // Jours de prévisions valables (3 normalement)
   uint8_t  source;            // SourceMeteo de la dernière mise à jour
   uint32_t majMillis;         // millis() de la dernière mise à jour réussie
 };
@@ -44,11 +44,12 @@ void    meteoMettreEnTete(uint8_t i);         // Devient la ville principale (AO
 void    meteoDemanderMaj();                   // Force un téléchargement (n'importe quelle tâche)
 void    meteoTache();                         // Appelée par la tâche réseau UNIQUEMENT
 
-// Météo reçue du téléphone en Bluetooth (tâche réseau uniquement).
-// Met à jour la ville du même nom, ou l'ajoute si elle n'est pas dans la liste.
-void    meteoDepuisTelephone(const char *ville, int16_t temp, int16_t tmin, int16_t tmax,
-                             uint8_t humidite, int16_t vent, uint8_t code,
-                             uint8_t pluie, uint8_t uv);
+// ---------- App Compagnon (Bluetooth, tâche réseau uniquement) ----------
+// Coordonnées de la ville i, pour que le téléphone télécharge sa météo. false = pas de coordonnées
+bool    meteoCoordVille(uint8_t i, char *nom, size_t taille, float *lat, float *lon);
+// Météo complète reçue du téléphone. Met à jour la ville du même nom, ou l'ajoute
+// (avec ses coordonnées si elles sont fournies : le WiFi pourra ensuite la rafraîchir aussi)
+void    meteoDepuisTelephone(const Meteo &m, float lat, float lon, bool avecCoord);
 
 const char *meteoDescription(uint8_t code);
 

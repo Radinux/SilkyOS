@@ -33,7 +33,7 @@ void setup() {
   batteryInit();        // Première mesure de la batterie
   meteoInit();          // Mutex + ville sauvegardée (AVANT la tâche réseau qui s'en sert)
   netInit();            // Tâche réseau sur le cœur 0
-  btInit();             // Bluetooth : visible par Gadgetbridge
+  btInit();             // Bluetooth : visible par l'app Compagnon
   lvglInit();           // LVGL : affichage, thème, entrées
   uiInit();             // Démarrage puis launcher
 
