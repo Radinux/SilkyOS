@@ -4,17 +4,21 @@
 #include "../Button.h"
 #include "../Clock.h"
 #include "../Lvgl.h"
+#include "../Network.h"
+#include "../Bluetooth.h"
 #include "../Theme.h"
+#include "../Ui.h"
 #include "UiInterne.h"
 
 static lv_obj_t *labelHeure, *labelBatterie, *barreAppui;
+static lv_obj_t *zoneConnexion, *icoWifi, *icoBt;   // Au centre de la barre, dans les apps
+static bool      connexionVoulue = false;          // false sur le launcher : son logo est au centre
 
 // ---------- Barre d'état (calque supérieur) ----------
 static lv_obj_t *creerLabelEtat(lv_align_t align, int32_t x) {
   lv_obj_t *l = lv_label_create(lv_layer_top());
-  lv_obj_set_style_text_font(l, &lv_font_montserrat_12, 0);
   lv_obj_set_style_text_color(l, lv_color_hex(COUL_TEXTE_2), 0);
-  lv_obj_align(l, align, x, 4);
+  lv_obj_align(l, align, x, 4);              // Police et position : barresMontrer(), selon l'écran
   lv_obj_set_hidden(l, true);                  // Visibles à partir du launcher
   return l;
 }
@@ -55,10 +59,24 @@ static void majBatterie() {
       lv_color_hex(niveau == 0 ? COUL_ROUGE : COUL_TEXTE_2), 0);
 }
 
+// Connexions au centre de la barre (à la place du titre de l'app) : WiFi, Bluetooth
+static void majConnexion() {
+  static int8_t dernier = -1;
+  bool wifi = netIsConnected();
+  bool bt   = btConnecte();
+  int8_t etat = connexionVoulue ? (wifi ? 1 : 0) | (bt ? 2 : 0) : 4;
+  if (etat == dernier) return;
+  dernier = etat;
+
+  lv_obj_set_hidden(zoneConnexion, !connexionVoulue || (!wifi && !bt));
+  lv_obj_set_hidden(icoWifi, !wifi);
+  lv_obj_set_hidden(icoBt,   !bt);
+}
+
 // ---------- Barre d'appui (bas de l'écran) ----------
 static void creerBarreAppui() {
   barreAppui = lv_bar_create(lv_layer_top());
-  lv_obj_set_size(barreAppui, lv_pct(100), 6);
+  lv_obj_set_size(barreAppui, lv_pct(100), uiPx(6));
   lv_obj_align(barreAppui, LV_ALIGN_BOTTOM_MID, 0, 0);
   lv_obj_set_style_radius(barreAppui, 0, 0);
   lv_obj_set_style_radius(barreAppui, 0, LV_PART_INDICATOR);
@@ -103,10 +121,37 @@ static void majAppui() {
 void barresCreer() {
   labelHeure    = creerLabelEtat(LV_ALIGN_TOP_LEFT,   8);
   labelBatterie = creerLabelEtat(LV_ALIGN_TOP_RIGHT, -8);
+
+  zoneConnexion = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(zoneConnexion);
+  lv_obj_set_size(zoneConnexion, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(zoneConnexion, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(zoneConnexion, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_remove_flag(zoneConnexion, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_hidden(zoneConnexion, true);
+  icoWifi = lv_label_create(zoneConnexion);
+  lv_label_set_text(icoWifi, LV_SYMBOL_WIFI);
+  icoBt = lv_label_create(zoneConnexion);
+  lv_label_set_text(icoBt, LV_SYMBOL_BLUETOOTH);
+  lv_obj_set_style_text_color(icoBt, lv_color_hex(0x0A84FF), 0);   // Bleu Bluetooth
+
   creerBarreAppui();
 }
 
 void barresMontrer() {
+  // L'écran a pu tourner depuis la dernière fois : police et marges à sa taille
+  lv_obj_set_style_text_font(labelHeure,    uiGabarit().mini, 0);
+  lv_obj_set_style_text_font(labelBatterie, uiGabarit().mini, 0);
+  lv_obj_align(labelHeure,    LV_ALIGN_TOP_LEFT,   uiPx(8),  uiPx(4));
+  lv_obj_align(labelBatterie, LV_ALIGN_TOP_RIGHT, -uiPx(8), uiPx(4));
+  lv_obj_set_height(barreAppui, uiPx(6));
+
+  lv_obj_set_style_text_font(icoWifi, uiGabarit().mini, 0);
+  lv_obj_set_style_text_font(icoBt,   uiGabarit().mini, 0);
+  lv_obj_set_style_text_color(icoWifi, lv_color_hex(COUL_TEXTE_2), 0);
+  lv_obj_set_style_pad_column(zoneConnexion, uiPx(6), 0);
+  lv_obj_align(zoneConnexion, LV_ALIGN_TOP_MID, 0, uiPx(4));
+
   lv_obj_set_hidden(labelHeure,    false);
   lv_obj_set_hidden(labelBatterie, false);
 }
@@ -114,5 +159,11 @@ void barresMontrer() {
 void barresMaj() {
   majHeure();
   majBatterie();
+  majConnexion();
   majAppui();
+}
+
+void barresConnexion(bool visible) {
+  connexionVoulue = visible;
+  majConnexion();
 }

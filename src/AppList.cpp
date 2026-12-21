@@ -10,8 +10,8 @@ void minuteurExit();
 void minuteurFond();
 void reglagesCreate(lv_obj_t *contenu);
 void reglagesExit();
-void snakeCreate(lv_obj_t *contenu);
-void snakeExit();
+void jeuxCreate(lv_obj_t *contenu);
+void jeuxExit();
 void meteoCreate(lv_obj_t *contenu);
 void meteoExit();
 void radioCreate(lv_obj_t *contenu);
@@ -26,7 +26,7 @@ const App apps[] = {
   { "Minuteur",  ICO_MINUTEUR,  0xFF375F, minuteurCreate, minuteurExit, minuteurFond },
   //{ "Radio",     ICO_RADIO,     0xBF5AF2, radioCreate,    radioExit,    nullptr      },
   { "Lampe",     ICO_LAMPE,     0xFFB340, lampeCreate,    lampeExit,    nullptr      },
-  { "Snake",     ICO_JEU,       0xFFD60A, snakeCreate,    snakeExit,    nullptr      },
+  { "Jeux",      ICO_JEU,       0xFFD60A, jeuxCreate,     jeuxExit,     nullptr      },
   { "Meteo",     ICO_METEO,     0x64D2FF, meteoCreate,    meteoExit,    nullptr      },
   { "Reglages",  ICO_REGLAGES,  0xFF9800, reglagesCreate, reglagesExit, nullptr      },
 };

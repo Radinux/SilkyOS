@@ -21,6 +21,10 @@
 //    {"t":"meteo","ville":"Paris","lat":48.85,"lon":2.35,
 //     "temp":12,"hum":80,"vent":15,"code":3,"uv":2,
 //     "j":[[min,max,code,pluie],[...],[...]]} Météo d'une ville : codes WMO, 3 jours
+//    {"t":"ville+","ville":"Paris","lat":48.85,"lon":2.35}   Ajoute une ville (6 max)
+//    {"t":"ville-","ville":"Paris"}           Retire une ville
+//    {"t":"ville1","ville":"Paris"}           En fait la ville principale (AOD, 1re carte)
+//  Après une modification des villes, SilkyOS renvoie "info" (la liste à jour).
 //
 //  SilkyOS -> téléphone (notifications sur TX) :
 //    {"t":"info","fw":"0.3","build":3,"bat":87,"chg":0,
@@ -205,6 +209,36 @@ static void traiterMeteo(JsonDocument &doc) {
   meteoDepuisTelephone(m, doc["lat"] | 0.0f, doc["lon"] | 0.0f, !doc["lat"].isNull());
 }
 
+// Rang de la ville de ce nom dans la liste de SilkyOS, -1 si elle n'y est pas
+static int8_t rangVille(const char *nom) {
+  uint8_t n = meteoNbVilles();
+  for (uint8_t i = 0; i < n; i++) {
+    Meteo m;
+    meteoGetVille(i, &m);                      // Le nom est rempli même sans données
+    if (strcasecmp(m.ville, nom) == 0) return i;
+  }
+  return -1;
+}
+
+static void traiterVille(JsonDocument &doc, char action) {
+  char nom[32];
+  sansAccents(nom, doc["ville"] | "", sizeof(nom));
+  if (!nom[0]) return;
+
+  if (action == '+') {
+    if (doc["lat"].isNull() || doc["lon"].isNull()) return;
+    bool ok = meteoAjouterVille(nom, doc["lat"] | 0.0f, doc["lon"] | 0.0f);
+    Serial.printf("[BT] Ville %s : %s\n", nom, ok ? "ajoutee" : "liste pleine");
+  } else {
+    int8_t i = rangVille(nom);
+    if (i < 0) return;
+    if (action == '-') meteoSupprimerVille(i);
+    else               meteoMettreEnTete(i);
+    Serial.printf("[BT] Ville %s : %s\n", nom, action == '-' ? "retiree" : "principale");
+  }
+  envoyerInfo();                               // Le téléphone voit tout de suite la liste à jour
+}
+
 static void traiterLigne(char *ligne) {
   JsonDocument doc(allocPsram());
   DeserializationError err = deserializeJson(doc, (const char *)ligne);
@@ -217,6 +251,9 @@ static void traiterLigne(char *ligne) {
   if      (strcmp(type, "bonjour") == 0) envoyerInfo();
   else if (strcmp(type, "heure")   == 0) traiterHeure(doc);
   else if (strcmp(type, "meteo")   == 0) traiterMeteo(doc);
+  else if (strcmp(type, "ville+")  == 0) traiterVille(doc, '+');
+  else if (strcmp(type, "ville-")  == 0) traiterVille(doc, '-');
+  else if (strcmp(type, "ville1")  == 0) traiterVille(doc, '1');
   else Serial.printf("[BT] Message \"%s\" inconnu\n", type);
 }
 
@@ -261,4 +298,6 @@ void btTache() {
   if (connecte && abonne && millis() - derniereInfo > PERIODE_INFO) envoyerInfo();
 }
 
-bool btConnecte() { return connecte; }
+// Seule l'app Compagnon s'abonne à nos notifications : une autre app restée connectée
+// (Gadgetbridge...) ne compte pas, elle n'apporte rien à SilkyOS
+bool btConnecte() { return connecte && abonne; }

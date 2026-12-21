@@ -38,6 +38,25 @@ lv_obj_t *creerBoutonAction(lv_obj_t *parent, const char *texte,
                             uint32_t couleurTexte, lv_event_cb_t cb);
 void      boutonSetTexte(lv_obj_t *btn, const char *texte, uint32_t couleur);
 
+// ---------- Cadran : la face principale d'une app (horloge, chrono, minuteur) ----------
+// Bloc transparent centré, posé directement sur le fond noir : pas de carte autour des
+// grands chiffres, ils ont toute la largeur de l'écran
+lv_obj_t *creerCadran(lv_obj_t *parent);
+
+// Fine ligne de progression (0 à 1000), sur toute la largeur de son parent
+lv_obj_t *creerProgression(lv_obj_t *parent);
+
+// Petit titre gris au-dessus d'un groupe de réglages ou d'une liste
+lv_obj_t *creerSection(lv_obj_t *parent, const char *titre);
+
+// Rangée de boutons ronds, répartis sur la largeur
+lv_obj_t *creerRangeeBoutons(lv_obj_t *parent);
+
+// Bouton rond façon chronomètre : fond teinté de sa couleur, symbole ou texte de cette couleur,
+// anneau autour quand il est sélectionné
+lv_obj_t *creerBoutonRond(lv_obj_t *parent, const char *texte, uint32_t couleur, lv_event_cb_t cb);
+void      boutonRondSet(lv_obj_t *btn, const char *texte, uint32_t couleur);
+
 // Rend une carte atteignable par l'encodeur (pour la faire défiler), sans surbrillance
 void rendreConsultable(lv_obj_t *obj);
 

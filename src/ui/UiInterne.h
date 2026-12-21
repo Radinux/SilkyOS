@@ -24,6 +24,7 @@ void launcherAfficher(int8_t selection, lv_screen_load_anim_t anim);
 void barresCreer();
 void barresMontrer();
 void barresMaj();
+void barresConnexion(bool visible);   // Icônes WiFi / Bluetooth au centre (apps), ou rien (launcher)
 
 // ---------- Veille ----------
 void veilleMaj(bool autorisee);

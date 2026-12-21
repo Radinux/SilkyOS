@@ -3,6 +3,7 @@
 #include <esp_ota_ops.h>   // Partition du firmware en cours
 #include <nvs.h>           // Statistiques de la NVS
 #include "../App.h"
+#include "../Ui.h"
 #include "../Theme.h"
 #include "../Widgets.h"
 #include "../Battery.h"
@@ -70,18 +71,18 @@ static void majInfos(lv_timer_t *) {
 // ---------- API de la page ----------
 void infosCreate(lv_obj_t *contenu) {
   // --- Carte héros : la puce ---
-  lv_obj_t *heros = creerCarte(contenu);
-  lv_obj_set_flex_align(heros, LV_FLEX_ALIGN_START,
-                        LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_t *heros = creerCadran(contenu);       // Directement sur le noir
 
   lv_obj_t *puce = lv_label_create(heros);
   lv_label_set_text(puce, ESP.getChipModel());
-  lv_obj_set_style_text_font(puce, &lv_font_montserrat_20, 0);
+  lv_obj_set_style_text_font(puce, uiGabarit().titre, 0);
   lv_obj_set_style_text_color(puce, lv_color_hex(COUL_ACCENT), 0);
 
   lv_obj_t *details = lv_label_create(heros);
   lv_label_set_text_fmt(details, "%d coeurs - %lu MHz",
                         ESP.getChipCores(), (unsigned long)getCpuFrequencyMhz());
+  lv_obj_set_width(details, lv_pct(100));                           // Passe à la ligne si besoin
+  lv_obj_set_style_text_align(details, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_style_text_color(details, lv_color_hex(COUL_TEXTE_2), 0);
 
   lv_obj_t *memoires = lv_label_create(heros);
@@ -91,7 +92,7 @@ void infosCreate(lv_obj_t *contenu) {
                         (unsigned long)((ESP.getPsramSize()     + (1 << 19)) >> 20));
   lv_obj_set_width(memoires, lv_pct(100));                          // Passe à la ligne si besoin...
   lv_obj_set_style_text_align(memoires, LV_TEXT_ALIGN_CENTER, 0);   // ...en restant centré
-  lv_obj_set_style_text_font(memoires, &lv_font_montserrat_12, 0);
+  lv_obj_set_style_text_font(memoires, uiGabarit().mini, 0);
   lv_obj_set_style_text_color(memoires, lv_color_hex(COUL_TEXTE_2), 0);
 
   // --- Batterie ---
@@ -118,7 +119,7 @@ void infosCreate(lv_obj_t *contenu) {
 
   // --- Uptime ---
   labelUptime = creerInfo(contenu, "Uptime");
-  lv_obj_set_style_text_font(labelUptime, &lv_font_montserrat_20, 0);
+  lv_obj_set_style_text_font(labelUptime, uiGabarit().titre, 0);
 
   // --- Diagnostic : pourquoi la carte a-t-elle démarré ? ---
   lv_obj_t *labelReset = creerInfo(contenu, "Dernier reset");

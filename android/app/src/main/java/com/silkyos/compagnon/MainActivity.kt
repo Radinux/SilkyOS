@@ -14,15 +14,20 @@ import android.text.format.DateUtils
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -30,6 +35,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -49,28 +55,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-// Les couleurs de la page web de SilkyOS
-private val FOND   = Color(0xFF000000)
-private val CARTE  = Color(0xFF1C1C1E)
-private val CARTE2 = Color(0xFF2C2C2E)
-private val TEXTE2 = Color(0xFF8E8E93)
-private val ACCENT = Color(0xFF0A84FF)
-private val ROUGE  = Color(0xFFFF453A)
-private val VERT   = Color(0xFF30D158)
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val PERMISSIONS = arrayOf(
     Manifest.permission.BLUETOOTH_SCAN,
@@ -80,11 +78,15 @@ private val PERMISSIONS = arrayOf(
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = ACCENT, onPrimary = Color.White, background = FOND, surface = CARTE)) {
-                Ecran()
-            }
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Coul.accent, onPrimary = Color.White,
+                    background = Coul.boitier, surface = Coul.surface, onSurface = Coul.texte,
+                ),
+            ) { Ecran() }
         }
     }
 }
@@ -96,8 +98,11 @@ private fun Ecran() {
 
     var adresse by remember { mutableStateOf(Stockage.adresse(ctx)) }
     var auto by remember { mutableStateOf(Stockage.synchroAuto(ctx)) }
-    var enCours by remember { mutableStateOf(false) }
-    var rafraichir by remember { mutableIntStateOf(0) }     // Relit l'état stocké après une synchro
+    var etape by remember { mutableStateOf<String?>(null) }     // Non nul pendant une synchro
+    var rafraichir by remember { mutableIntStateOf(0) }          // Relit l'état stocké
+    var reveil by remember { mutableIntStateOf(0) }              // Rallume l'écran de la réplique
+    var recherche by remember { mutableStateOf(false) }
+    val trouves = remember { mutableStateListOf<Pair<String, String>>() }   // (nom, adresse)
 
     fun permissionsOk() = PERMISSIONS.take(2).all { ctx.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
     var autorise by remember { mutableStateOf(permissionsOk()) }
@@ -106,121 +111,136 @@ private fun Ecran() {
     }
     LaunchedEffect(Unit) { if (!autorise) demande.launch(PERMISSIONS) }
 
-    fun synchroniser() {
-        if (enCours) return
-        enCours = true
+    fun synchroniser(commande: String? = null) {
+        if (etape != null) return
+        etape = "Connexion à SilkyOS…"
         portee.launch {
-            Synchro.lancer(ctx, premierPlan = true)
-            enCours = false
+            val r = Synchro.lancer(ctx, premierPlan = true, commande = commande) { etape = it }
+            etape = null
             rafraichir++
+            if (r.isSuccess) reveil++
         }
     }
 
-    // À l'ouverture : une synchro tout de suite, l'app est faite pour ça
+    // Associé et autorisé : une synchro dès l'ouverture, l'app est faite pour ça
     LaunchedEffect(adresse, autorise) {
         if (adresse != null && autorise) {
             if (auto) Synchro.planifier(ctx)
             synchroniser()
+        } else if (adresse == null && autorise) {
+            recherche = true
         }
+    }
+
+    val etat = remember(rafraichir, adresse) { Stockage.info(ctx) }
+    val synchro = remember(rafraichir, adresse) { Stockage.derniereSynchro(ctx) }
+    val meteo = remember(rafraichir, adresse) { Stockage.meteo(ctx) }
+
+    val affichage = when {
+        !autorise -> Affichage.Eteint
+        adresse == null -> if (recherche) Affichage.Recherche else Affichage.Eteint
+        else -> Affichage.Allume(
+            meteo = meteo.firstOrNull(),
+            batterie = etat?.batterie ?: -1,
+            enCharge = etat?.enCharge ?: false,
+            liaison = etape != null,
+        )
     }
 
     Column(
         Modifier
             .fillMaxSize()
-            .background(FOND)
+            .background(Coul.boitier)
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
+        Appareil(affichage, reveil)
         Text(
-            buildAnnotatedString {
-                append("Silky")
-                withStyle(SpanStyle(color = ACCENT)) { append("OS") }
-            },
-            fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White,
+            if (adresse != null && etat != null) "SilkyOS ${etat.version}" else "SilkyOS",
+            color = Coul.texte2, fontSize = 13.sp,
+            modifier = Modifier.padding(start = 6.dp, top = 8.dp),
         )
-        Text("Compagnon", color = TEXTE2)
+        Spacer(Modifier.height(24.dp))
 
         when {
-            !autorise -> Carte("Permissions") {
-                Text("L'app a besoin du Bluetooth pour parler à SilkyOS.", color = Color.White)
-                Bouton("Autoriser") { demande.launch(PERMISSIONS) }
-            }
+            !autorise -> Permissions { demande.launch(PERMISSIONS) }
 
-            adresse == null -> Recherche { trouve ->
-                Stockage.associer(ctx, trouve)
-                adresse = trouve
-            }
+            adresse == null -> Association(
+                recherche = recherche,
+                trouves = trouves,
+                relancer = { trouves.clear(); recherche = true },
+                arreter = { recherche = false },
+                choisir = { adr ->
+                    recherche = false
+                    Stockage.associer(ctx, adr)
+                    adresse = adr
+                },
+            )
 
             else -> {
-                val etat = remember(rafraichir) { Stockage.info(ctx) }
-                val synchro = remember(rafraichir) { Stockage.derniereSynchro(ctx) }
-
-                Carte("Montre") {
-                    if (etat != null) {
-                        Ligne("Version", "SilkyOS ${etat.version}")
-                        Ligne("Batterie", if (etat.batterie < 0) "?" else
-                            "${etat.batterie} %" + if (etat.enCharge) " (USB)" else "")
-                        Ligne("Villes", etat.villes.ifBlank { "aucune : ta position" })
-                    } else {
-                        Text("Pas encore de nouvelles de SilkyOS", color = TEXTE2)
-                    }
-                    Ligne("Adresse", adresse!!)
+                BoutonSynchro(etape) { synchroniser() }
+                if (etape == null && synchro != null) {
+                    Spacer(Modifier.height(12.dp))
+                    EtatSynchro(synchro)
                 }
 
-                Carte("Dernière synchro") {
-                    if (synchro == null) {
-                        Text("Jamais", color = TEXTE2)
-                    } else {
-                        Text(
-                            if (System.currentTimeMillis() - synchro.quand < 60_000) "À l'instant"
-                            else DateUtils.getRelativeTimeSpanString(synchro.quand).toString(),
-                            color = if (synchro.ok) VERT else ROUGE, fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(synchro.message, color = Color.White, fontSize = 14.sp)
-                    }
-                    Bouton(if (enCours) "Synchro..." else "Synchroniser maintenant", actif = !enCours) {
-                        synchroniser()
-                    }
-                }
+                Spacer(Modifier.height(32.dp))
+                Villes(
+                    // Liste de SilkyOS ; avant la 1re synchro complète, celle de la météo envoyée
+                    villes = etat?.villes?.ifEmpty { null } ?: meteo.map { it.lieu },
+                    meteo = meteo,
+                    quandMs = Stockage.meteoQuand(ctx),
+                    occupe = etape != null,
+                    commande = { synchroniser(it) },
+                )
 
-                Carte("Synchro automatique") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Heure et météo toutes les 30 min", color = Color.White, modifier = Modifier.weight(1f))
-                        Switch(
-                            checked = auto,
-                            onCheckedChange = {
-                                auto = it
-                                Stockage.definirSynchroAuto(ctx, it)
-                                if (it) Synchro.planifier(ctx) else Synchro.annuler(ctx)
-                            },
-                            colors = SwitchDefaults.colors(checkedTrackColor = ACCENT, checkedThumbColor = Color.White),
-                        )
-                    }
-                }
-
-                TextButton(onClick = {
-                    Synchro.annuler(ctx)
-                    Stockage.oublier(ctx)
-                    auto = true
-                    adresse = null
-                }) { Text("Oublier ce SilkyOS", color = ROUGE) }
+                Spacer(Modifier.height(32.dp))
+                Reglages(
+                    auto = auto,
+                    adresse = adresse!!,
+                    changerAuto = {
+                        auto = it
+                        Stockage.definirSynchroAuto(ctx, it)
+                        if (it) Synchro.planifier(ctx) else Synchro.annuler(ctx)
+                    },
+                    oublier = {
+                        Synchro.annuler(ctx)
+                        Stockage.oublier(ctx)
+                        auto = true
+                        trouves.clear()
+                        adresse = null
+                    },
+                )
             }
         }
     }
 }
 
-/** Cherche les SilkyOS à portée (filtrés sur l'identifiant de notre service). */
+// ================================================================ Avant l'association
+
+@Composable
+private fun Permissions(autoriser: () -> Unit) {
+    Titre("Autorise le Bluetooth")
+    Spacer(Modifier.height(6.dp))
+    Texte2("L'app parle à SilkyOS en Bluetooth : sans cette permission, elle ne peut ni le trouver ni lui envoyer l'heure et la météo.")
+    Spacer(Modifier.height(20.dp))
+    GrosBouton(onClick = autoriser) { Text("Autoriser le Bluetooth", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+}
+
+/** Cherche les SilkyOS à portée (filtrés sur l'identifiant de notre service), 15 s. */
 @SuppressLint("MissingPermission")
 @Composable
-private fun Recherche(choisir: (String) -> Unit) {
+private fun Association(
+    recherche: Boolean,
+    trouves: SnapshotStateList<Pair<String, String>>,
+    relancer: () -> Unit,
+    arreter: () -> Unit,
+    choisir: (String) -> Unit,
+) {
     val ctx = LocalContext.current
-    val trouves = remember { mutableStateListOf<Pair<String, String>>() }   // (nom, adresse)
-    var enCours by remember { mutableStateOf(true) }
 
-    // La recherche tourne tant que enCours est vrai : passer à faux l'arrête (onDispose)
-    DisposableEffect(enCours) {
+    DisposableEffect(recherche) {
         val scanner = ctx.getSystemService(BluetoothManager::class.java).adapter?.bluetoothLeScanner
         val rappel = object : ScanCallback() {
             override fun onScanResult(type: Int, r: ScanResult) {
@@ -230,81 +250,201 @@ private fun Recherche(choisir: (String) -> Unit) {
                 }
             }
         }
-        if (enCours && scanner != null) {
+        if (recherche && scanner != null) {
             val filtre = ScanFilter.Builder().setServiceUuid(ParcelUuid(Protocole.SERVICE)).build()
             val reglages = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
             scanner.startScan(listOf(filtre), reglages, rappel)
-        } else if (enCours) {
-            enCours = false                                   // Bluetooth éteint
+        } else if (recherche) {
+            arreter()                                         // Bluetooth éteint
         }
         onDispose { if (scanner != null) runCatching { scanner.stopScan(rappel) } }
     }
-    LaunchedEffect(enCours) {
-        if (enCours) {
+    LaunchedEffect(recherche) {
+        if (recherche) {
             delay(15_000)
-            enCours = false
+            arreter()
         }
     }
 
-    Carte("Associer un SilkyOS") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (enCours) {
-                CircularProgressIndicator(Modifier.size(18.dp), color = ACCENT, strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp))
-                Text("Recherche... (SilkyOS allumé, à côté du téléphone)", color = TEXTE2, fontSize = 14.sp)
-            } else {
-                Text(if (trouves.isEmpty()) "Aucun SilkyOS trouvé" else "Recherche terminée", color = TEXTE2)
+    Titre("Associer SilkyOS")
+    Spacer(Modifier.height(6.dp))
+    Texte2(
+        when {
+            recherche && trouves.isEmpty() -> "Allume SilkyOS et garde-le près du téléphone."
+            trouves.isNotEmpty() -> "Touche ton SilkyOS pour l'associer."
+            else -> "Aucun SilkyOS à portée. Vérifie qu'il est allumé avec un firmware 0.4 ou plus récent, puis relance la recherche."
+        }
+    )
+    Spacer(Modifier.height(16.dp))
+
+    if (trouves.isNotEmpty()) {
+        Groupe {
+            trouves.forEachIndexed { i, (nom, adr) ->
+                if (i > 0) Trait()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { choisir(adr) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icone(Ico.BT, 22.sp, Coul.accent)
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(nom, color = Coul.texte, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                        Text(adr, color = Coul.texte2, fontSize = 13.sp)
+                    }
+                    Text("Associer", color = Coul.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
-        trouves.forEach { (nom, adr) ->
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(CARTE2)
-                    .clickable { choisir(adr) }
-                    .padding(12.dp)
-            ) {
-                Text(nom, color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text(adr, color = TEXTE2, fontSize = 13.sp)
-            }
-        }
-        if (!enCours) Bouton("Chercher à nouveau") { trouves.clear(); enCours = true }
+        Spacer(Modifier.height(16.dp))
+    }
+
+    if (!recherche) {
+        GrosBouton(onClick = relancer) { Text("Relancer la recherche", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
     }
 }
 
-// ---------------------------------------------------------------- Petits éléments
+// ================================================================ Associé
 
 @Composable
-private fun Carte(titre: String, contenu: @Composable () -> Unit) {
+private fun BoutonSynchro(etape: String?, synchroniser: () -> Unit) {
+    GrosBouton(onClick = synchroniser, actif = etape == null) {
+        if (etape != null) {
+            CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(etape, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
+        } else {
+            Icone(Ico.SYNC, 20.sp, Color.White)
+            Spacer(Modifier.width(10.dp))
+            Text("Synchroniser", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+@Composable
+private fun EtatSynchro(s: Stockage.Synchro) {
+    Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.Top) {
+        Icone(if (s.ok) Ico.OK else Ico.ERREUR, 18.sp, if (s.ok) Coul.vert else Coul.rouge,
+            Modifier.padding(top = 1.dp))
+        Spacer(Modifier.width(10.dp))
+        Column {
+            Text(
+                (if (s.ok) "Synchronisé " else "Échec ") + quand(s.quand),
+                color = Coul.texte, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            )
+            Text(s.message, color = Coul.texte2, fontSize = 14.sp, lineHeight = 19.sp)
+        }
+    }
+}
+
+@Composable
+private fun Reglages(auto: Boolean, adresse: String, changerAuto: (Boolean) -> Unit, oublier: () -> Unit) {
+    var confirmer by remember { mutableStateOf(false) }
+
+    Groupe {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { changerAuto(!auto) }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Synchro automatique", color = Coul.texte, fontSize = 16.sp)
+                Text("Toutes les 30 min, quand SilkyOS est à portée", color = Coul.texte2, fontSize = 13.sp)
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = auto,
+                onCheckedChange = changerAuto,
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = Coul.accent, checkedThumbColor = Color.White,
+                    uncheckedTrackColor = Coul.boitier, uncheckedThumbColor = Coul.texte2,
+                    uncheckedBorderColor = Coul.trait,
+                ),
+            )
+        }
+        Trait()
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clickable { confirmer = true }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Text("Oublier ce SilkyOS", color = Coul.rouge, fontSize = 16.sp)
+            Text(adresse, color = Coul.texte2, fontSize = 13.sp)
+        }
+    }
+
+    if (confirmer) {
+        AlertDialog(
+            onDismissRequest = { confirmer = false },
+            containerColor = Coul.surface,
+            title = { Text("Oublier ce SilkyOS ?", color = Coul.texte) },
+            text = {
+                Text(
+                    "La synchro s'arrête. Pour la reprendre, il faudra associer SilkyOS à nouveau.",
+                    color = Coul.texte2,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { confirmer = false; oublier() }) { Text("Oublier", color = Coul.rouge) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmer = false }) { Text("Annuler", color = Coul.texte) }
+            },
+        )
+    }
+}
+
+// ================================================================ Petits éléments
+
+@Composable
+internal fun Titre(texte: String, modifier: Modifier = Modifier) {
+    Text(texte, modifier = modifier, color = Coul.texte, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+}
+
+@Composable
+internal fun Texte2(texte: String) {
+    Text(texte, color = Coul.texte2, fontSize = 15.sp, lineHeight = 21.sp)
+}
+
+@Composable
+internal fun Groupe(contenu: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(CARTE)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(titre.uppercase(), color = TEXTE2, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        contenu()
-    }
+            .clip(RoundedCornerShape(18.dp))
+            .background(Coul.surface)
+            .animateContentSize(),
+        content = contenu,
+    )
 }
 
 @Composable
-private fun Ligne(nom: String, valeur: String) {
-    Row {
-        Text(nom, color = TEXTE2, modifier = Modifier.width(90.dp))
-        Text(valeur, color = Color.White)
-    }
+internal fun Trait() {
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(1.dp).background(Coul.trait))
 }
 
 @Composable
-private fun Bouton(texte: String, actif: Boolean = true, clic: () -> Unit) {
+private fun GrosBouton(onClick: () -> Unit, actif: Boolean = true, contenu: @Composable () -> Unit) {
     Button(
-        onClick = clic,
+        onClick = onClick,
         enabled = actif,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(10.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = ACCENT, contentColor = Color.White),
-    ) { Text(texte) }
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Coul.accent, contentColor = Color.White,
+            disabledContainerColor = Coul.accent.copy(alpha = 0.55f), disabledContentColor = Color.White,
+        ),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) { contenu() }
+    }
 }
+
+/** "à 20:39" aujourd'hui, sinon "il y a 2 jours"… */
+internal fun quand(ms: Long): String =
+    if (DateUtils.isToday(ms)) "à " + SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(ms))
+    else DateUtils.getRelativeTimeSpanString(ms).toString().replaceFirstChar { it.lowercase() }

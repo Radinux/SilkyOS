@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <string.h>
 #include "../App.h"
+#include "../Ui.h"
 #include "../Theme.h"
 #include "../Widgets.h"
 
@@ -16,7 +17,8 @@ static uint16_t numTour          = 0;     // Numéro du dernier tour enregistré
 static uint32_t totalDernierTour = 0;     // Temps total au moment du dernier tour
 
 // ---------- Affichage (recréé à chaque ouverture) ----------
-static lv_obj_t   *labelTemps, *labelCs, *btnGauche, *btnDroite, *labelTours;
+static lv_obj_t   *labelTemps, *labelCs, *barreSec, *btnGauche, *btnDroite;
+static lv_obj_t   *carteTours, *ligneTour[NB_TOURS_MAX], *numTourL[NB_TOURS_MAX], *tempsTourL[NB_TOURS_MAX];
 static lv_timer_t *timerChrono = nullptr;
 static uint32_t    derniereSec = UINT32_MAX;
 
@@ -36,32 +38,40 @@ static void majTemps(lv_timer_t *) {
     lv_label_set_text_fmt(labelTemps, "%02lu:%02lu", (unsigned long)min, (unsigned long)(sec % 60));
   }
   lv_label_set_text_fmt(labelCs, ".%02lu", (unsigned long)((t / 10) % 100));
+  lv_bar_set_value(barreSec, (t % 60000) / 60, LV_ANIM_OFF);    // Un tour de ligne par minute
 }
 
 static void majBoutons() {
   if (enMarche) {
-    boutonSetTexte(btnGauche, "Tour", COUL_TEXTE);
-    boutonSetTexte(btnDroite, LV_SYMBOL_PAUSE, COUL_ATTENTION);
+    boutonRondSet(btnGauche, "Tour", COUL_TEXTE_2);
+    boutonRondSet(btnDroite, LV_SYMBOL_PAUSE, COUL_ATTENTION);
   } else {
-    boutonSetTexte(btnGauche, LV_SYMBOL_REFRESH, COUL_TEXTE);
-    boutonSetTexte(btnDroite, LV_SYMBOL_PLAY, COUL_VERT);
+    boutonRondSet(btnGauche, LV_SYMBOL_REFRESH, COUL_TEXTE_2);
+    boutonRondSet(btnDroite, LV_SYMBOL_PLAY, COUL_VERT);
   }
 }
 
+// Les derniers tours, le plus récent en haut ; meilleur en vert, pire en rouge (dès 2 tours)
 static void majTours() {
-  if (nbTours == 0) { lv_label_set_text(labelTours, "-"); return; }
-
-  char texte[NB_TOURS_MAX * 28] = "";
-  for (uint8_t i = 0; i < nbTours; i++) {
-    uint32_t t = tours[i];
-    char ligne[28];
-    snprintf(ligne, sizeof(ligne), "%sTour %u   %02lu:%02lu.%02lu",
-             i ? "\n" : "", numTour - i,
-             (unsigned long)(t / 60000), (unsigned long)((t / 1000) % 60),
-             (unsigned long)((t / 10) % 100));
-    strcat(texte, ligne);
+  lv_obj_set_hidden(carteTours, nbTours == 0);
+  uint8_t meilleur = 0, pire = 0;
+  for (uint8_t i = 1; i < nbTours; i++) {
+    if (tours[i] < tours[meilleur]) meilleur = i;
+    if (tours[i] > tours[pire])     pire = i;
   }
-  lv_label_set_text(labelTours, texte);
+  for (uint8_t i = 0; i < NB_TOURS_MAX; i++) {
+    lv_obj_set_hidden(ligneTour[i], i >= nbTours);
+    if (i >= nbTours) continue;
+    uint32_t t = tours[i];
+    lv_label_set_text_fmt(numTourL[i], "Tour %u", numTour - i);
+    lv_label_set_text_fmt(tempsTourL[i], "%02lu:%02lu.%02lu",
+                          (unsigned long)(t / 60000), (unsigned long)((t / 1000) % 60),
+                          (unsigned long)((t / 10) % 100));
+    uint32_t c = COUL_TEXTE;
+    if (nbTours >= 2 && i == meilleur) c = COUL_VERT;
+    if (nbTours >= 2 && i == pire)     c = COUL_ROUGE;
+    lv_obj_set_style_text_color(tempsTourL[i], lv_color_hex(c), 0);
+  }
 }
 
 // ---------- Boutons ----------
@@ -102,27 +112,40 @@ void chronoCreate(lv_obj_t *contenu) {
   lv_obj_t *gauche, *droite;
   creerColonnes(contenu, &gauche, &droite);
 
-  // --- Gauche : le temps ---
-  lv_obj_t *heros = creerCarte(gauche);
-  lv_obj_set_flex_align(heros, LV_FLEX_ALIGN_START,
-                        LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_row(heros, 0, 0);
+  // --- Gauche : le cadran ---
+  lv_obj_t *cadran = creerCadran(gauche);
 
-  labelTemps = lv_label_create(heros);
-  lv_obj_set_style_text_font(labelTemps, &lv_font_montserrat_48, 0);
+  labelTemps = lv_label_create(cadran);
+  lv_obj_set_style_text_font(labelTemps, uiGabarit().geante, 0);
   lv_obj_set_style_text_color(labelTemps, lv_color_hex(COUL_TEXTE), 0);
 
-  labelCs = lv_label_create(heros);
-  lv_obj_set_style_text_font(labelCs, &lv_font_montserrat_20, 0);
+  barreSec = creerProgression(cadran);
+  lv_obj_set_style_margin_hor(barreSec, uiPx(4), 0);
+  lv_obj_set_width(barreSec, lv_pct(95));
+
+  labelCs = lv_label_create(cadran);
+  lv_obj_set_style_text_font(labelCs, uiGabarit().titre, 0);
   lv_obj_set_style_text_color(labelCs, lv_color_hex(COUL_ACCENT), 0);
 
-  // --- Droite : les commandes et les tours ---
-  lv_obj_t *rangee = creerRangeeVide(droite);
-  btnGauche = creerBoutonAction(rangee, "", COUL_TEXTE, gaucheCb);
-  btnDroite = creerBoutonAction(rangee, "", COUL_VERT,  droiteCb);
+  // --- Droite : les boutons ronds, puis les tours ---
+  lv_obj_t *rangee = creerRangeeBoutons(droite);
+  btnGauche = creerBoutonRond(rangee, "", COUL_TEXTE_2, gaucheCb);
+  btnDroite = creerBoutonRond(rangee, "", COUL_VERT,    droiteCb);
 
-  labelTours = creerInfo(droite, "Tours");
-  lv_obj_set_style_text_font(labelTours, &lv_font_montserrat_12, 0);
+  carteTours = creerCarte(droite);
+  lv_obj_set_style_pad_row(carteTours, uiPx(4), 0);
+  rendreConsultable(carteTours);              // L'encodeur peut descendre jusqu'aux tours
+  for (uint8_t i = 0; i < NB_TOURS_MAX; i++) {
+    lv_obj_t *l = lv_obj_create(carteTours);
+    lv_obj_remove_style_all(l);
+    lv_obj_set_size(l, lv_pct(100), LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(l, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(l, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    ligneTour[i] = l;
+    numTourL[i] = lv_label_create(l);
+    lv_obj_set_style_text_color(numTourL[i], lv_color_hex(COUL_TEXTE_2), 0);
+    tempsTourL[i] = lv_label_create(l);
+  }
 
   majBoutons();
   majTours();

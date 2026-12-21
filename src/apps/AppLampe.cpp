@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "../App.h"
+#include "../Ui.h"
 #include "../Display.h"
 #include "../Lvgl.h"
 #include "../Storage.h"
@@ -107,15 +108,15 @@ void lampeCreate(lv_obj_t *) {
 
   // Bulle d'information, lisible sur toutes les couleurs
   bulle = lv_label_create(lampe);
-  lv_obj_set_style_text_font(bulle, &lv_font_montserrat_14, 0);
+  lv_obj_set_style_text_font(bulle, uiGabarit().texte, 0);
   lv_obj_set_style_text_color(bulle, lv_color_white(), 0);
   lv_obj_set_style_text_align(bulle, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_style_bg_color(bulle, lv_color_black(), 0);
   lv_obj_set_style_bg_opa(bulle, LV_OPA_60, 0);
-  lv_obj_set_style_radius(bulle, 16, 0);
-  lv_obj_set_style_pad_hor(bulle, 14, 0);
-  lv_obj_set_style_pad_ver(bulle, 8, 0);
-  lv_obj_align(bulle, LV_ALIGN_BOTTOM_MID, 0, -24);
+  lv_obj_set_style_radius(bulle, uiPx(16), 0);
+  lv_obj_set_style_pad_hor(bulle, uiPx(14), 0);
+  lv_obj_set_style_pad_ver(bulle, uiPx(8), 0);
+  lv_obj_align(bulle, LV_ALIGN_BOTTOM_MID, 0, -uiPx(24));
 
   etapeSos   = 0;
   debutEtape = millis();

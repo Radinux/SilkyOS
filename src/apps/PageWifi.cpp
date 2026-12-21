@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <WiFi.h>
 #include "../App.h"
+#include "../Ui.h"
 #include "../Network.h"
 #include "../Theme.h"
 #include "../Widgets.h"
@@ -32,16 +33,14 @@ static void majWifi(lv_timer_t *) {
 
 void wifiPageCreate(lv_obj_t *contenu) {
   // --- Carte héros ---
-  lv_obj_t *heros = creerCarte(contenu);
-  lv_obj_set_flex_align(heros, LV_FLEX_ALIGN_START,
-                        LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_t *heros = creerCadran(contenu);       // Directement sur le noir
 
   icone = lv_label_create(heros);
   lv_label_set_text(icone, LV_SYMBOL_WIFI);
-  lv_obj_set_style_text_font(icone, &lv_font_montserrat_28, 0);
+  lv_obj_set_style_text_font(icone, uiGabarit().grande, 0);
 
   labelStatut = lv_label_create(heros);
-  lv_obj_set_style_text_font(labelStatut, &lv_font_montserrat_20, 0);
+  lv_obj_set_style_text_font(labelStatut, uiGabarit().titre, 0);
 
   // --- Détails ---
   labelSsid   = creerInfo(contenu, "Reseau");

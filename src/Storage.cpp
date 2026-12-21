@@ -21,7 +21,7 @@ void storageInit() {
   reglages.theme        = prefs.getUChar("theme", 0);
   reglages.fuseau       = prefs.getUChar("tz", 12);
   reglages.veille       = prefs.getUChar("veille", 3);
-  reglages.launcher     = prefs.getUChar("launch", 0);
+  reglages.launcher     = prefs.getUChar("launch", 2);
   reglages.heureEte     = prefs.getBool("ete", false);
   reglages.aod          = prefs.getBool("aod", false);
 

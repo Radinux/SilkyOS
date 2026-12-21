@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <lvgl.h>
 #include "App.h"
+#include "Icones.h"
 #include "Lvgl.h"
 #include "Theme.h"
 #include "Ui.h"
@@ -17,7 +18,7 @@ static bool   rechargementDemande = false;
 static lv_obj_t     *contenuActif  = nullptr;
 static int32_t       cibleScroll   = 0;
 static uint32_t      dernierScroll = 0;
-static const int32_t PAS_SCROLL    = 40;     // Pixels par cran
+static const int32_t PAS_SCROLL    = 40;     // Pixels (de référence) par cran
 
 static void majDefilement() {
   int32_t d = lvglPopScroll();
@@ -30,7 +31,7 @@ static void majDefilement() {
   // (le focus a pu faire défiler la page entre-temps)
   int32_t base = (millis() - dernierScroll < 300) ? cibleScroll : y;
 
-  cibleScroll = base + d * PAS_SCROLL;
+  cibleScroll = base + d * uiPx(PAS_SCROLL);
   if (cibleScroll < 0)   cibleScroll = 0;
   if (cibleScroll > max) cibleScroll = max;
   dernierScroll = millis();
@@ -38,11 +39,42 @@ static void majDefilement() {
   lv_obj_scroll_to_y(contenuActif, cibleScroll, LV_ANIM_ON);
 }
 
-// ================= Mise en page =================
-bool uiPaysage() {
+// ================= Gabarit =================
+static const int32_t COURT_REFERENCE = 170;      // Petit côté de la dalle d'origine
+static Gabarit gabarit;
+static int32_t gabLargeur = -1, gabHauteur = -1;
+
+const Gabarit &uiGabarit() {
   lv_display_t *d = lv_display_get_default();
-  return lv_display_get_horizontal_resolution(d) > lv_display_get_vertical_resolution(d);
+  int32_t l = lv_display_get_horizontal_resolution(d);
+  int32_t h = lv_display_get_vertical_resolution(d);
+  if (l == gabLargeur && h == gabHauteur) return gabarit;     // Rien n'a changé
+  gabLargeur = l;
+  gabHauteur = h;
+
+  Gabarit &g = gabarit;
+  g.largeur = l;
+  g.hauteur = h;
+  g.court   = l < h ? l : h;
+  g.paysage = l > h;
+
+  // L'échelle de texte : un seul endroit pour la changer
+  g.mini   = &lv_font_montserrat_12;
+  g.texte  = &lv_font_montserrat_14;
+  g.titre  = &lv_font_montserrat_20;
+  g.grande = &lv_font_montserrat_28;
+  g.geante = &lv_font_montserrat_48;
+  g.icone  = &silky_icones_20;
+  g.iconeGrande = &silky_icones_32;
+  return g;
 }
+
+int32_t uiPx(int32_t v) {
+  return (v * uiGabarit().court + COURT_REFERENCE / 2) / COURT_REFERENCE;
+}
+
+// ================= Mise en page =================
+bool uiPaysage() { return uiGabarit().paysage; }
 
 // En paysage, les glissements font ressortir le tearing : on passe en fondu
 lv_screen_load_anim_t uiAnimEntree() {
@@ -58,7 +90,7 @@ lv_obj_t *uiCentrer(lv_obj_t *obj) {
   lv_obj_set_flex_flow(obj, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(obj, LV_FLEX_ALIGN_CENTER,
                         LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_row(obj, uiPaysage() ? 8 : 14, 0);   // Plus serré en paysage
+  lv_obj_set_style_pad_row(obj, uiPx(uiPaysage() ? 8 : 14), 0);   // Plus serré en paysage
   return obj;
 }
 
@@ -104,26 +136,25 @@ lv_obj_t *uiCreerEcran(const char *titre, lv_obj_t **ecranOut) {
   lv_obj_set_style_pad_all(ecran, 0, 0);
   lv_obj_set_style_pad_gap(ecran, 0, 0);
 
-  // --- En-tête : sous la barre d'état en portrait, DANS la barre d'état en paysage ---
+  // --- En-tête : DANS la barre d'état, entre l'heure et la batterie ---
   lv_obj_t *entete = lv_obj_create(ecran);
   lv_obj_set_size(entete, lv_pct(100), LV_SIZE_CONTENT);
   lv_obj_set_style_bg_opa(entete, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(entete, 0, 0);
-  lv_obj_set_style_pad_top(entete, pay ? 2 : 20, 0);
-  lv_obj_set_style_pad_bottom(entete, 2, 0);
+  lv_obj_set_style_pad_top(entete, uiPx(2), 0);
+  lv_obj_set_style_pad_bottom(entete, uiPx(2), 0);
   lv_obj_set_scrollable(entete, false);
 
-  const lv_font_t *policeTitre = pay ? &lv_font_montserrat_14 : &lv_font_montserrat_20;
+  const lv_font_t *policeTitre = uiGabarit().texte;
 
+  // Dans une app, le centre de la barre d'état montre le WiFi et le Bluetooth (Barres.cpp) :
+  // l'en-tête ne fait que réserver la hauteur de la barre. Le launcher, lui, y met le logo.
   if (titre) {
-    lv_obj_t *label = lv_label_create(entete);
-    lv_label_set_text(label, titre);
-    lv_obj_set_style_text_font(label, policeTitre, 0);
-    lv_obj_set_style_text_color(label, lv_color_hex(COUL_TEXTE), 0);
-    lv_obj_center(label);
+    lv_obj_set_height(entete, lv_font_get_line_height(policeTitre) + 2 * uiPx(2));
   } else {
-    lv_obj_center(uiCreerLogo(entete, policeTitre));     // Pas de titre : le logo
+    lv_obj_center(uiCreerLogo(entete, policeTitre));
   }
+  barresConnexion(titre != nullptr);
 
   // --- Zone de contenu ---
   lv_obj_t *contenu = lv_obj_create(ecran);
@@ -132,15 +163,15 @@ lv_obj_t *uiCreerEcran(const char *titre, lv_obj_t **ecranOut) {
   lv_obj_set_style_radius(contenu, 0, 0);
   lv_obj_set_style_border_width(contenu, 0, 0);
   lv_obj_set_style_bg_opa(contenu, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_pad_top(contenu, pay ? 4 : 10, 0);
-  lv_obj_set_style_pad_bottom(contenu, pay ? 10 : 16, 0);
-  lv_obj_set_style_pad_left(contenu, 8, 0);
-  lv_obj_set_style_pad_right(contenu, 12, 0);     // Place pour la barre de défilement
-  lv_obj_set_style_pad_row(contenu, 8, 0);
+  lv_obj_set_style_pad_top(contenu, uiPx(pay ? 4 : 6), 0);
+  lv_obj_set_style_pad_bottom(contenu, uiPx(pay ? 10 : 16), 0);
+  lv_obj_set_style_pad_left(contenu, uiPx(8), 0);
+  lv_obj_set_style_pad_right(contenu, uiPx(12), 0);     // Place pour la barre de défilement
+  lv_obj_set_style_pad_row(contenu, uiPx(8), 0);
 
   lv_obj_set_scrollbar_mode(contenu, LV_SCROLLBAR_MODE_AUTO);
-  lv_obj_set_style_width(contenu, 3, LV_PART_SCROLLBAR);
-  lv_obj_set_style_pad_right(contenu, 3, LV_PART_SCROLLBAR);
+  lv_obj_set_style_width(contenu, uiPx(3), LV_PART_SCROLLBAR);
+  lv_obj_set_style_pad_right(contenu, uiPx(3), LV_PART_SCROLLBAR);
 
   lv_obj_set_flex_flow(contenu, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_flex_align(contenu, LV_FLEX_ALIGN_START,

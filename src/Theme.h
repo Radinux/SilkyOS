@@ -25,8 +25,11 @@ extern const Palette *paletteActive;
 
 void        themeInit();                    // Styles + palette sauvegardée
 void        themeAppliquer(uint8_t index);  // Change de palette
+void        themeAdapter();                 // Après une rotation : marges et police à la nouvelle taille
 void        themeCarte(lv_obj_t *obj);      // Style carte + surbrillance au focus
-const char *themeOptions();                 // "Bleu\nOrange\n..." pour un dropdown
-lv_color_t  themeFonduCarte();              // Couleur du bas d'une carte au repos (fondu d'accent)
+const char *themeOptions();
+void        themeFocusCb(lv_group_t *g);    // Allume la ligne qui contient le widget sélectionné
+void        themeLigneReglage(lv_obj_t *carte);   // Carte à un seul réglage : elle s'allume pour lui                 // "Bleu\nOrange\n..." pour un dropdown
+lv_color_t  themeTeinteFocus();             // Fond d'une carte sélectionnée (teintée d'accent)
 
 #endif

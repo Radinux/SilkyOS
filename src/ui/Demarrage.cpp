@@ -13,7 +13,7 @@ void demarrageAfficher() {
   lv_obj_set_style_bg_color(ecran, lv_color_hex(COUL_FOND), 0);
 
   // Logo : "Silky" en blanc + "OS" en couleur d'accent, collés
-  lv_obj_t *logo = uiCreerLogo(ecran, &lv_font_montserrat_28);
+  lv_obj_t *logo = uiCreerLogo(ecran, uiGabarit().grande);
   lv_obj_fade_in(logo, 600, 0);                         // Le logo apparaît en douceur
 
   lv_obj_t *version = lv_label_create(ecran);
@@ -23,7 +23,7 @@ void demarrageAfficher() {
   if (uiPaysage()) {
     // Paysage : peu de hauteur, une fine barre qui se remplit pendant le démarrage
     lv_obj_t *barre = lv_bar_create(ecran);
-    lv_obj_set_size(barre, lv_pct(50), 4);
+    lv_obj_set_size(barre, lv_pct(50), uiPx(4));
     lv_obj_set_style_bg_color(barre, lv_color_hex(COUL_CARTE_FOCUS), 0);
     lv_obj_set_style_bg_color(barre, lv_color_hex(COUL_ACCENT), LV_PART_INDICATOR);
     lv_obj_set_style_anim_duration(barre, 1600, 0);
@@ -31,9 +31,9 @@ void demarrageAfficher() {
   } else {
     // Portrait : un spinner fin
     lv_obj_t *spinner = lv_spinner_create(ecran);
-    lv_obj_set_size(spinner, 30, 30);
-    lv_obj_set_style_arc_width(spinner, 3, LV_PART_MAIN);
-    lv_obj_set_style_arc_width(spinner, 3, LV_PART_INDICATOR);
+    lv_obj_set_size(spinner, uiPx(30), uiPx(30));
+    lv_obj_set_style_arc_width(spinner, uiPx(3), LV_PART_MAIN);
+    lv_obj_set_style_arc_width(spinner, uiPx(3), LV_PART_INDICATOR);
     lv_obj_set_style_arc_color(spinner, lv_color_hex(COUL_CARTE_FOCUS), LV_PART_MAIN);
     lv_obj_set_style_arc_color(spinner, lv_color_hex(COUL_ACCENT), LV_PART_INDICATOR);
     lv_group_remove_obj(spinner);

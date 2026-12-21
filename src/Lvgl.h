@@ -8,6 +8,7 @@ void     lvglSetRotation(uint8_t rotation);   // Tourne l'écran et prévient LV
 bool     lvglPopRetour();                     // Vrai une fois après un appui moyen
 bool     lvglPopMenu();                       // Vrai une fois après un appui long
 int32_t  lvglPopScroll();                     // Crans de défilement (pages sans widget)
+int32_t  lvglPopRoue();                       // Crans bruts pour la molette du menu
 bool     lvglBoutonPresse();                  // Pour la barre d'appui
 uint32_t lvglDebutAppui();
 
@@ -22,5 +23,9 @@ void     lvglGarderEveille();                 // Repousse la veille, comme si l'
 void    lvglCaptureEncodeur(bool active);
 int32_t lvglPopRotation();    // Crans depuis le dernier appel (signés)
 bool    lvglPopClic();        // Vrai une fois après un clic court
+
+// Outil de diagnostic (port série) : entrées simulées et capture d'écran
+void    lvglSimuler(int32_t crans, bool clic, bool retour, bool menu);
+void    lvglEnvoyerCapture();
 
 #endif

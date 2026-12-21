@@ -20,6 +20,14 @@ object Protocole {
     fun heure(epochSecondes: Long = System.currentTimeMillis() / 1000) =
         JSONObject().put("t", "heure").put("ts", epochSecondes).toString()
 
+    /** Gestion des villes de SilkyOS : il répond par un "info" avec la liste à jour. */
+    fun ajouterVille(l: Lieu) =
+        JSONObject().put("t", "ville+").put("ville", l.nom).put("lat", l.lat).put("lon", l.lon).toString()
+    fun retirerVille(nom: String) = JSONObject().put("t", "ville-").put("ville", nom).toString()
+    fun villePrincipale(nom: String) = JSONObject().put("t", "ville1").put("ville", nom).toString()
+
+    const val VILLES_MAX = 6                  // METEO_MAX_VILLES côté firmware
+
     fun meteo(m: MeteoVille): String {
         val jours = JSONArray()
         m.jours.forEach { j -> jours.put(JSONArray().put(j.min).put(j.max).put(j.code).put(j.pluie)) }
@@ -51,6 +59,23 @@ object Protocole {
             batterie = o.optInt("bat", -1),
             enCharge = o.optInt("chg", 0) == 1,
             villes   = villes,
+        )
+    }
+
+    /** Relit un message "meteo" (l'app garde ceux qu'elle a envoyés, pour les afficher). */
+    fun lireMeteo(o: JSONObject): MeteoVille {
+        val j = o.getJSONArray("j")
+        return MeteoVille(
+            lieu     = Lieu(o.getString("ville"), o.getDouble("lat"), o.getDouble("lon")),
+            temp     = o.getInt("temp"),
+            humidite = o.optInt("hum"),
+            vent     = o.optInt("vent"),
+            code     = o.optInt("code"),
+            uv       = o.optInt("uv"),
+            jours    = List(j.length()) {
+                val d = j.getJSONArray(it)
+                Jour(d.getInt(0), d.getInt(1), d.getInt(2), d.getInt(3))
+            },
         )
     }
 

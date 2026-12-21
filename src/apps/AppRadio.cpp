@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include "../App.h"
+#include "../Ui.h"
 #include "../Radio.h"
 #include "../Theme.h"
 #include "../Widgets.h"
@@ -103,17 +104,17 @@ void radioCreate(lv_obj_t *contenu) {
   lv_obj_t *heros = creerCarte(gauche);
   lv_obj_set_flex_align(heros, LV_FLEX_ALIGN_START,
                         LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_row(heros, 4, 0);
+  lv_obj_set_style_pad_row(heros, uiPx(4), 0);
 
   labelNom = lv_label_create(heros);
-  lv_obj_set_style_text_font(labelNom, &lv_font_montserrat_20, 0);
+  lv_obj_set_style_text_font(labelNom, uiGabarit().titre, 0);
   lv_obj_set_style_text_color(labelNom, lv_color_hex(COUL_ACCENT), 0);
 
   rouleau = lv_roller_create(heros);
   lv_roller_set_options(rouleau, optionsFrequences(), LV_ROLLER_MODE_NORMAL);
   lv_roller_set_visible_row_count(rouleau, 3);
   lv_obj_set_width(rouleau, lv_pct(80));
-  lv_obj_set_style_text_font(rouleau, &lv_font_montserrat_28, 0);
+  lv_obj_set_style_text_font(rouleau, uiGabarit().grande, 0);
   lv_obj_set_style_border_width(rouleau, 0, 0);
   lv_obj_set_style_bg_color(rouleau, lv_color_hex(COUL_CARTE_FOCUS), 0);
   lv_obj_set_style_text_color(rouleau, lv_color_hex(COUL_TEXTE_2), 0);

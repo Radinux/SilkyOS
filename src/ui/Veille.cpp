@@ -45,8 +45,7 @@ bool uiEnVeille() { return enVeille; }
 static void creerAod() {
   voileAod = uiCreerVoile();
 
-  heureAod = lv_label_create(voileAod);
-  lv_obj_set_style_text_font(heureAod, &lv_font_montserrat_48, 0);
+  heureAod = lv_label_create(voileAod);       // Polices et marges : entrerVeille(), selon l'écran
 
   dateAod = lv_label_create(voileAod);
 
@@ -56,18 +55,15 @@ static void creerAod() {
   lv_obj_set_style_bg_opa(bandeMeteo, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_width(bandeMeteo, 0, 0);
   lv_obj_set_style_pad_all(bandeMeteo, 0, 0);
-  lv_obj_set_style_pad_column(bandeMeteo, 6, 0);
   lv_obj_set_scrollable(bandeMeteo, false);
   lv_obj_set_flex_flow(bandeMeteo, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(bandeMeteo, LV_FLEX_ALIGN_CENTER,
                         LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
   icoMeteoAod = lv_label_create(bandeMeteo);
-  lv_obj_set_style_text_font(icoMeteoAod, &silky_icones_20, 0);
   tempMeteoAod = lv_label_create(bandeMeteo);
 
   battAod = lv_label_create(voileAod);
-  lv_obj_set_style_text_font(battAod, &lv_font_montserrat_12, 0);
 
   lv_obj_set_hidden(voileAod, true);
 }
@@ -144,6 +140,16 @@ static void entrerVeille() {
 
   if (reglages.aod) {
     if (!voileAod) creerAod();
+
+    // Tailles : l'écran a pu tourner depuis la création de l'AOD
+    const Gabarit &g = uiGabarit();
+    lv_obj_set_style_text_font(heureAod, g.geante, 0);
+    lv_obj_set_style_text_font(dateAod, g.texte, 0);
+    lv_obj_set_style_text_font(icoMeteoAod, g.icone, 0);
+    lv_obj_set_style_text_font(tempMeteoAod, g.texte, 0);
+    lv_obj_set_style_text_font(battAod, g.mini, 0);
+    lv_obj_set_style_pad_column(bandeMeteo, uiPx(6), 0);
+    lv_obj_set_style_pad_row(voileAod, uiPx(uiPaysage() ? 8 : 14), 0);
 
     // Couleurs du thème actif, posées à chaque entrée (le thème a pu changer)
     lv_obj_set_style_bg_color(voileAod, lv_color_hex(COUL_FOND), 0);

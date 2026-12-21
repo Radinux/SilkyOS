@@ -15,33 +15,31 @@ static lv_obj_t *creerTexte(lv_obj_t *parent, const lv_font_t *police, uint32_t 
 }
 
 // ================= Écran de mise à jour =================
-static lv_obj_t *voileMaj, *arcMaj, *pctArc, *barreMaj, *pctBarre, *etatMaj;
+static lv_obj_t *voileMaj, *titreMaj, *arcMaj, *pctArc, *barreMaj, *pctBarre, *etatMaj;
 
 static void creerEcranMaj() {
   voileMaj = uiCreerVoile();
 
-  lv_obj_t *titre = creerTexte(voileMaj, &lv_font_montserrat_20, 0xFFFFFF);
-  lv_label_set_text(titre, "Mise a jour");
+  // Polices et tailles : posées quand l'écran apparaît (l'écran a pu tourner depuis le démarrage)
+  titreMaj = creerTexte(voileMaj, LV_FONT_DEFAULT, 0xFFFFFF);
+  lv_label_set_text(titreMaj, "Mise a jour");
 
   // Portrait : anneau façon montre, pourcentage au centre
   arcMaj = lv_arc_create(voileMaj);
-  lv_obj_set_size(arcMaj, 110, 110);
   lv_arc_set_rotation(arcMaj, 270);
   lv_arc_set_bg_angles(arcMaj, 0, 360);
   lv_arc_set_range(arcMaj, 0, 100);
   lv_obj_remove_style(arcMaj, nullptr, LV_PART_KNOB);
-  lv_obj_set_style_arc_width(arcMaj, 10, LV_PART_MAIN);
-  lv_obj_set_style_arc_width(arcMaj, 10, LV_PART_INDICATOR);
   lv_group_remove_obj(arcMaj);
 
-  pctArc = creerTexte(arcMaj, &lv_font_montserrat_20, 0xFFFFFF);
+  pctArc = creerTexte(arcMaj, LV_FONT_DEFAULT, 0xFFFFFF);
   lv_obj_center(pctArc);
 
   // Paysage : fine barre, pourcentage en dessous
   barreMaj = lv_bar_create(voileMaj);
-  lv_obj_set_size(barreMaj, lv_pct(60), 6);
+  lv_obj_set_width(barreMaj, lv_pct(60));
   lv_bar_set_range(barreMaj, 0, 100);
-  pctBarre = creerTexte(voileMaj, &lv_font_montserrat_20, 0xFFFFFF);
+  pctBarre = creerTexte(voileMaj, LV_FONT_DEFAULT, 0xFFFFFF);
 
   etatMaj = lv_label_create(voileMaj);
   lv_obj_set_hidden(voileMaj, true);
@@ -72,7 +70,17 @@ static void majEcranMaj() {
     lv_obj_set_hidden(arcMaj,   pay);
     lv_obj_set_hidden(barreMaj, !pay);
     lv_obj_set_hidden(pctBarre, !pay);
-    lv_obj_set_style_pad_row(voileMaj, pay ? 8 : 14, 0);
+    lv_obj_set_style_pad_row(voileMaj, uiPx(pay ? 8 : 14), 0);
+    const Gabarit &g = uiGabarit();
+    lv_obj_set_style_text_font(titreMaj, g.titre, 0);
+    lv_obj_set_style_text_font(pctArc,   g.titre, 0);
+    lv_obj_set_style_text_font(pctBarre, g.titre, 0);
+    lv_obj_set_style_text_font(etatMaj,  g.texte, 0);
+    int32_t anneau = g.court * 65 / 100;             // L'anneau occupe ~65 % de la largeur
+    lv_obj_set_size(arcMaj, anneau, anneau);
+    lv_obj_set_style_arc_width(arcMaj, uiPx(10), LV_PART_MAIN);
+    lv_obj_set_style_arc_width(arcMaj, uiPx(10), LV_PART_INDICATOR);
+    lv_obj_set_height(barreMaj, uiPx(6));
     lv_obj_set_style_bg_color(voileMaj, lv_color_hex(COUL_FOND), 0);
     lv_obj_set_style_arc_color(arcMaj, lv_color_hex(COUL_CARTE_FOCUS), LV_PART_MAIN);
     lv_obj_set_style_bg_color(barreMaj, lv_color_hex(COUL_CARTE_FOCUS), 0);
@@ -164,16 +172,17 @@ void uiAlerte(const char *titre, const char *texte) {
 
   voileAlerte = uiCreerVoile();
 
-  titreAlerte = creerTexteAlerte(voileAlerte, &lv_font_montserrat_28, COUL_ACCENT);
+  titreAlerte = creerTexteAlerte(voileAlerte, uiGabarit().grande, COUL_ACCENT);
   lv_label_set_text(titreAlerte, titre);
 
-  lv_obj_t *sousTitre = creerTexteAlerte(voileAlerte, &lv_font_montserrat_14, COUL_TEXTE_2);
+  lv_obj_t *sousTitre = creerTexteAlerte(voileAlerte, uiGabarit().texte, COUL_TEXTE_2);
   lv_label_set_text(sousTitre, texte);
 
   btnOkAlerte = lv_button_create(voileAlerte);    // Ajouté tout seul au groupe
   lv_obj_set_size(btnOkAlerte, lv_pct(60), LV_SIZE_CONTENT);
   themeCarte(btnOkAlerte);
   lv_obj_t *ok = lv_label_create(btnOkAlerte);
+  lv_obj_set_style_text_font(ok, uiGabarit().texte, 0);
   lv_label_set_text(ok, "OK");
   lv_obj_center(ok);
   lv_obj_add_event_cb(btnOkAlerte, fermerAlerteCb, LV_EVENT_CLICKED, nullptr);

@@ -15,10 +15,19 @@ static lv_group_t   *groupe = nullptr;
 // ---------- Horloge et affichage ----------
 static uint32_t tickMillis() { return millis(); }
 
+// Capture d'écran (outil de diagnostic) : pendant un rendu complet, chaque bande envoyée
+// à l'écran est aussi recopiée dans une image entière, en PSRAM
+static uint16_t *imageCapture = nullptr;
+
 static void flushCb(lv_display_t *d, const lv_area_t *area, uint8_t *px) {
-  displayFlush(area->x1, area->y1,
-               lv_area_get_width(area), lv_area_get_height(area),
-               (uint16_t *)px);
+  int32_t w = lv_area_get_width(area), h = lv_area_get_height(area);
+  if (imageCapture) {
+    int32_t largeur = lv_display_get_horizontal_resolution(d);
+    for (int32_t y = 0; y < h; y++) {
+      memcpy(imageCapture + (area->y1 + y) * largeur + area->x1, px + y * w * 2, w * 2);
+    }
+  }
+  displayFlush(area->x1, area->y1, w, h, (uint16_t *)px);
   lv_display_flush_ready(d);
 }
 
@@ -36,7 +45,12 @@ static bool     evtReveil        = false;
 static uint32_t derniereActivite = 0;
 
 static bool     capture          = false;
+
+// Entrées simulées (outil de diagnostic, par le port série)
+static volatile int32_t simRotation = 0;
+static volatile bool    simClic     = false;
 static int32_t  evtRotation      = 0;
+static int32_t  evtRoue          = 0;
 static bool     evtClic          = false;
 
 // ---------- Outils de navigation ----------
@@ -74,15 +88,26 @@ static bool peutDefiler(bool versBas) {
   return false;
 }
 
+// Le focus est-il dans une liste "aimantée" (molette du menu) ? Elle reçoit alors les crans
+// bruts (lvglPopRoue) et fait défiler elle-même, selon la vitesse de rotation.
+static bool dansRoue() {
+  lv_obj_t *focus = lv_group_get_focused(groupe);
+  lv_obj_t *p = focus ? lv_obj_get_parent(focus) : nullptr;
+  return p && (lv_obj_get_scroll_snap_y(p) == LV_SCROLL_SNAP_CENTER ||
+               lv_obj_get_scroll_snap_x(p) == LV_SCROLL_SNAP_CENTER);
+}
+
 // ---------- Lecture de l'encodeur (appelée par LVGL) ----------
 static void encoderReadCb(lv_indev_t *indev, lv_indev_data_t *data) {
   static bool relacherAuProchain = false;
   static bool longTraite = false;
   static bool avaler = false;      // Jette le geste qui a servi à réveiller l'écran
 
-  int32_t diff = encoderGetDelta();
+  int32_t diff = encoderGetDelta() + simRotation;
+  simRotation = 0;
   bool enfonce = (digitalRead(ENCODER_PUSH_BUTTON) == LOW);
   ButtonTracker::State btn = bouton.update(enfonce);
+  if (simClic) { btn.wasClicked = true; simClic = false; derniereActivite = millis(); }
 
   // ---- Activité : alimente le compteur de veille ----
   bool activite = (diff != 0) || btn.isPressed;
@@ -107,6 +132,10 @@ static void encoderReadCb(lv_indev_t *indev, lv_indev_data_t *data) {
   if (capture) {
     // Un jeu a pris l'encodeur : les crans sont pour lui
     evtRotation += diff;
+    diff = 0;
+  } else if (dansRoue()) {
+    // Molette du menu : elle gère elle-même les crans, selon la vitesse de rotation
+    evtRoue += diff;
     diff = 0;
   } else if (lv_group_get_obj_count(groupe) == 0) {
     // Page sans widget focusable (Système, Infos WiFi...) : tout sert au défilement
@@ -178,6 +207,7 @@ void lvglInit() {
 
   groupe = lv_group_create();
   lv_group_set_default(groupe);
+  lv_group_set_focus_cb(groupe, themeFocusCb);
   lv_indev_set_group(indev, groupe);
 
   derniereActivite = millis();    // Le compte à rebours de veille démarre au boot
@@ -187,6 +217,7 @@ void lvglInit() {
 void lvglSetRotation(uint8_t rotation) {
   displaySetRotation(rotation);                                      // L'écran tourne...
   lv_display_set_resolution(disp, displayWidth(), displayHeight());  // ...LVGL réorganise
+  themeAdapter();                                                    // Marges et police du thème
 }
 
 bool     lvglPopRetour()    { bool e = evtRetour; evtRetour = false; return e; }
@@ -214,5 +245,47 @@ void lvglCaptureEncodeur(bool active) {
   evtClic = false;
 }
 
+int32_t lvglPopRoue() { int32_t r = evtRoue; evtRoue = 0; return r; }
 int32_t lvglPopRotation() { int32_t r = evtRotation; evtRotation = 0; return r; }
 bool    lvglPopClic()     { bool c = evtClic; evtClic = false; return c; }
+
+// ---------- Outil de diagnostic ----------
+void lvglSimuler(int32_t crans, bool clic, bool retour, bool menu) {
+  simRotation += crans;
+  if (clic)   simClic   = true;
+  if (retour) { evtRetour = true; derniereActivite = millis(); }
+  if (menu)   { evtMenu   = true; derniereActivite = millis(); }
+}
+
+// Redessine tout l'écran en recopiant chaque bande, puis envoie l'image (RGB565) en hexadécimal :
+// "CAPTURE largeur hauteur", des lignes "@@..." de 512 octets, puis "FIN CAPTURE".
+// Chaque ligne part d'un seul Serial.write : les messages des autres tâches ne la coupent pas.
+void lvglEnvoyerCapture() {
+  int32_t w = lv_display_get_horizontal_resolution(disp);
+  int32_t h = lv_display_get_vertical_resolution(disp);
+  imageCapture = (uint16_t *)heap_caps_malloc(w * h * 2, MALLOC_CAP_SPIRAM);
+  if (!imageCapture) { Serial.println("CAPTURE impossible (memoire)"); return; }
+
+  lv_obj_invalidate(lv_screen_active());
+  lv_refr_now(disp);
+  uint16_t *image = imageCapture;
+  imageCapture = nullptr;
+
+  Serial.printf("CAPTURE %ld %ld\n", (long)w, (long)h);
+  static const char HEX_[] = "0123456789abcdef";
+  const uint8_t *octets = (const uint8_t *)image;
+  size_t total = w * h * 2;
+  char ligne[2 + 1024 + 1];
+  for (size_t i = 0; i < total; i += 512) {
+    size_t n = (total - i < 512) ? total - i : 512;
+    ligne[0] = '@'; ligne[1] = '@';
+    for (size_t k = 0; k < n; k++) {
+      ligne[2 + 2 * k]     = HEX_[octets[i + k] >> 4];
+      ligne[2 + 2 * k + 1] = HEX_[octets[i + k] & 15];
+    }
+    ligne[2 + 2 * n] = '\n';
+    Serial.write((const uint8_t *)ligne, 2 + 2 * n + 1);
+  }
+  Serial.println("FIN CAPTURE");
+  heap_caps_free(image);
+}

@@ -124,33 +124,40 @@ static void resetCb(lv_event_t *e) {
 void reglagesCreate(lv_obj_t *contenu) {
   resetArme = false;
 
-  // Luminosité
+  // --- Affichage ---
+  creerSection(contenu, "Affichage");
   sliderLumi = creerSlider(contenu, "Luminosite", 1, LUMI_PAS, lumiCb);
+  ddTheme    = creerDropdown(contenu, "Theme",    themeOptions(),    themeCb);
+  ddRotation = creerDropdown(contenu, "Rotation", "0\n90\n180\n270", rotationCb);
+  ddMenu     = creerDropdown(contenu, "Menu",     "Liste\nGrille\nMolette", menuCb);
 
-  // Sens de l'encodeur (interrupteur vert façon iOS)
-  lv_obj_t *ligne = creerLigne(contenu, "Enco. CCW");
+  // --- Veille ---
+  creerSection(contenu, "Veille");
+  ddVeille   = creerDropdown(contenu, "Delai",    uiVeilleOptions(), veilleCb);
+  lv_obj_t *ligneAod = creerLigne(contenu, "AOD");
+  swAod = lv_switch_create(ligneAod);
+  lv_obj_set_size(swAod, uiPx(40), uiPx(22));
+  lv_obj_set_style_bg_color(swAod, lv_color_hex(COUL_VERT),
+                            LV_PART_INDICATOR | LV_STATE_CHECKED);
+  lv_obj_add_event_cb(swAod, aodCb, LV_EVENT_VALUE_CHANGED, nullptr);
+
+  // --- Connexion ---
+  creerSection(contenu, "Connexion");
+  ddWifi     = creerDropdown(contenu, "WiFi",     "OFF\nAP\nBox",    wifiCb);
+  btnWifi    = creerBoutonPage(contenu, "Infos WiFi", pageWifiCb);
+
+  // --- Molette ---
+  creerSection(contenu, "Molette");
+  lv_obj_t *ligne = creerLigne(contenu, "Sens inverse");
   swSens = lv_switch_create(ligne);
-  lv_obj_set_size(swSens, 40, 22);
+  lv_obj_set_size(swSens, uiPx(40), uiPx(22));
   lv_obj_set_style_bg_color(swSens, lv_color_hex(COUL_VERT),
                             LV_PART_INDICATOR | LV_STATE_CHECKED);
   lv_obj_add_event_cb(swSens, sensCb, LV_EVENT_VALUE_CHANGED, nullptr);
 
-  // Listes de choix (composant de Widgets.cpp)
-  ddWifi     = creerDropdown(contenu, "WiFi",     "OFF\nAP\nBox",    wifiCb);
-  ddRotation = creerDropdown(contenu, "Rotation", "0\n90\n180\n270", rotationCb);
-  ddTheme    = creerDropdown(contenu, "Theme",    themeOptions(),    themeCb);
-  ddVeille   = creerDropdown(contenu, "Veille",   uiVeilleOptions(), veilleCb);
-  lv_obj_t *ligneAod = creerLigne(contenu, "AOD");
-  swAod = lv_switch_create(ligneAod);
-  lv_obj_set_size(swAod, 40, 22);
-  lv_obj_set_style_bg_color(swAod, lv_color_hex(COUL_VERT),
-                            LV_PART_INDICATOR | LV_STATE_CHECKED);
-  lv_obj_add_event_cb(swAod, aodCb, LV_EVENT_VALUE_CHANGED, nullptr);
-  ddMenu     = creerDropdown(contenu, "Menu",     "Liste\nGrille",   menuCb);
-
-  // Sous-pages
-  btnWifi    = creerBoutonPage(contenu, "Infos WiFi", pageWifiCb);
-  btnSysteme = creerBoutonPage(contenu, "Systeme",    pageSystemeCb);
+  // --- Système ---
+  creerSection(contenu, "Systeme");
+  btnSysteme = creerBoutonPage(contenu, "Infos systeme", pageSystemeCb);
 
   // Réinitialisation : carte normale, texte rouge (action destructrice façon iOS)
   lv_obj_t *btnReset = lv_button_create(contenu);

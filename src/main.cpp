@@ -8,6 +8,10 @@
 #include "Battery.h"
 #include "Bluetooth.h"
 #include "Meteo.h"
+
+// LVGL dessine dans la tâche loop() : 8 Ko (le défaut) ne suffisent pas pour certains écrans
+// (rouleaux + anneaux de sélection : "Stack canary watchpoint triggered (loopTask)")
+SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #include "Network.h"
 #include "Rollback.h"
 #include "Lvgl.h"
@@ -47,6 +51,7 @@ void loop() {
   uiUpdate();           // Interface : barres, veille, apps en fond, navigation
   batteryTick();        // Mesure batterie (5 fois par seconde)
   rollbackTick();       // Valide un nouveau firmware après 30 s sans problème
+  diagSerie();          // Outil de développement : captures et encodeur simulé par USB
 
   // En veille, la boucle tourne 10 fois moins vite
   delay(uiEnVeille() ? 50 : 5);

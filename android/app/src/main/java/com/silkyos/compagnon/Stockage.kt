@@ -20,13 +20,20 @@ object Stockage {
         putString("fw", info.version)
         putInt("bat", info.batterie)
         putBoolean("chg", info.enCharge)
-        putString("villes", info.villes.joinToString(", ") { it.nom })
+        putString("villes", org.json.JSONArray(info.villes.map {
+            org.json.JSONArray().put(it.nom).put(it.lat).put(it.lon)
+        }).toString())
     }
+
+    private fun lireVilles(brut: String?): List<Lieu> = runCatching {
+        val a = org.json.JSONArray(brut ?: "[]")
+        List(a.length()) { a.getJSONArray(it).let { v -> Lieu(v.getString(0), v.getDouble(1), v.getDouble(2)) } }
+    }.getOrDefault(emptyList())           // Ancien format ("Paris, Metz") : relu à la prochaine synchro
 
     fun info(ctx: Context): Etat? {
         val p = prefs(ctx)
         val fw = p.getString("fw", null) ?: return null
-        return Etat(fw, p.getInt("bat", -1), p.getBoolean("chg", false), p.getString("villes", "") ?: "")
+        return Etat(fw, p.getInt("bat", -1), p.getBoolean("chg", false), lireVilles(p.getString("villes", null)))
     }
 
     // --- Dernière synchro ---
@@ -43,6 +50,22 @@ object Stockage {
         return Synchro(quand, p.getBoolean("synchro_ok", false), p.getString("synchro_msg", "") ?: "")
     }
 
+    // --- Météo envoyée lors de la dernière synchro (ville principale en premier) ---
+    fun enregistrerMeteo(ctx: Context, villes: List<MeteoVille>) = prefs(ctx).edit {
+        putString("meteo", org.json.JSONArray(villes.map { Protocole.meteo(it) }).toString())
+        putLong("meteo_quand", System.currentTimeMillis())
+    }
+
+    fun meteo(ctx: Context): List<MeteoVille> {
+        val brut = prefs(ctx).getString("meteo", null) ?: return emptyList()
+        return runCatching {
+            val a = org.json.JSONArray(brut)
+            List(a.length()) { Protocole.lireMeteo(org.json.JSONObject(a.getString(it))) }
+        }.getOrDefault(emptyList())
+    }
+
+    fun meteoQuand(ctx: Context) = prefs(ctx).getLong("meteo_quand", 0)
+
     // --- Dernière position connue (Android en donne rarement une en arrière-plan) ---
     fun enregistrerPosition(ctx: Context, lieu: Lieu) = prefs(ctx).edit {
         putString("pos_nom", lieu.nom)
@@ -58,6 +81,6 @@ object Stockage {
         return Lieu(nom, lat, lon)
     }
 
-    data class Etat(val version: String, val batterie: Int, val enCharge: Boolean, val villes: String)
+    data class Etat(val version: String, val batterie: Int, val enCharge: Boolean, val villes: List<Lieu>)
     data class Synchro(val quand: Long, val ok: Boolean, val message: String)
 }

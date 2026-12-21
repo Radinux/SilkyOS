@@ -22,9 +22,16 @@ object Synchro {
      * Une synchro complète : connexion, heure, état de SilkyOS, météo de ses villes
      * (ou de la position du téléphone s'il n'en a aucune), déconnexion.
      * @param premierPlan l'app est ouverte : on peut demander une position fraîche
+     * @param commande message à passer avant la synchro (ajout ou retrait d'une ville…) :
+     *                 SilkyOS y répond par l'"info" à jour
      */
-    suspend fun lancer(ctx: Context, premierPlan: Boolean): Result<String> = verrou.withLock {
-        val resultat = runCatching { synchroniser(ctx, premierPlan) }
+    suspend fun lancer(
+        ctx: Context,
+        premierPlan: Boolean,
+        commande: String? = null,
+        etape: (String) -> Unit = {},
+    ): Result<String> = verrou.withLock {
+        val resultat = runCatching { synchroniser(ctx, premierPlan, commande, etape) }
         Stockage.enregistrerSynchro(
             ctx, resultat.isSuccess,
             resultat.getOrElse { it.message ?: it.javaClass.simpleName },
@@ -32,7 +39,7 @@ object Synchro {
         resultat
     }
 
-    private suspend fun synchroniser(ctx: Context, premierPlan: Boolean): String {
+    private suspend fun synchroniser(ctx: Context, premierPlan: Boolean, commande: String?, etape: (String) -> Unit): String {
         val adresse = Stockage.adresse(ctx) ?: error("Aucun SilkyOS associé")
         if (ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
             error("Permission Bluetooth refusée")
@@ -40,10 +47,18 @@ object Synchro {
 
         val lien = LienBle(ctx)
         try {
+            etape("Connexion à SilkyOS…")
             lien.connecter(adresse)
+            etape("Envoi de l'heure…")
             lien.envoyer(Protocole.heure())
 
-            lien.envoyer(Protocole.bonjour())
+            if (commande != null) {
+                etape("Mise à jour des villes…")
+                lien.envoyer(commande)
+            } else {
+                etape("Lecture de l'état…")
+                lien.envoyer(Protocole.bonjour())
+            }
             val info = lien.recevoir("info", 5_000)?.let(Protocole::lireInfo)
                 ?: error("SilkyOS ne répond pas (firmware à jour ?)")
             Stockage.enregistrerInfo(ctx, info)
@@ -52,14 +67,18 @@ object Synchro {
             val lieux = info.villes.ifEmpty { listOfNotNull(Meteo.position(ctx, premierPlan)) }
             if (lieux.isEmpty()) return "Heure envoyée (pas de ville ni de position pour la météo)"
 
+            etape("Téléchargement de la météo…")
             val meteo = try {
                 Meteo.telecharger(lieux)
             } catch (e: Exception) {
                 return "Heure envoyée, météo indisponible : ${e.message}"
             }
+            etape("Envoi de la météo…")
             meteo.forEach { lien.envoyer(Protocole.meteo(it)) }
-            return "Heure et météo envoyées (${lieux.joinToString(", ") { it.nom }})"
+            Stockage.enregistrerMeteo(ctx, meteo)
+            return "Heure et météo envoyées"
         } finally {
+            runCatching { lien.desabonner() }
             lien.fermer()
         }
     }

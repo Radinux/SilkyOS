@@ -2,14 +2,17 @@
 #include <Preferences.h>
 #include <esp_heap_caps.h>
 #include "../App.h"
+#include "../Ui.h"
 #include "../Lvgl.h"
 #include "../Theme.h"
 
 // ================= Plateau =================
-static const int CASE      = 8;           // Taille d'une case en pixels
-static const int MAX_COTE  = 40;          // Au plus 40 cases de côté (320 px)
+static const int CASE_REF  = 8;           // Taille d'une case en pixels de référence (uiPx)
+static const int MAX_COTE  = 40;          // Au plus 40 cases de côté
 static const int MAX_CASES = MAX_COTE * MAX_COTE;
 
+static int       tailleCase = CASE_REF;   // En pixels réels : suit la taille de l'écran
+static size_t    tailleImage = 0;          // Octets alloués pour "pixels"
 static int       cols, rows;              // Dimensions du plateau en cases
 static int       largeurPx;               // Largeur de l'image en pixels
 static uint16_t *pixels = nullptr;        // Image du plateau (RGB565), en PSRAM, allouée une fois
@@ -49,11 +52,11 @@ static void sauverRecord() {
 
 // ================= Dessin =================
 static void dessinerCase(uint16_t c, uint16_t couleur) {
-  int x0 = (c % cols) * CASE;
-  int y0 = (c / cols) * CASE;
-  for (int y = 0; y < CASE - 1; y++) {    // CASE - 1 : 1 px d'espace entre les cases
+  int x0 = (c % cols) * tailleCase;
+  int y0 = (c / cols) * tailleCase;
+  for (int y = 0; y < tailleCase - 1; y++) {    // tailleCase - 1 : 1 px d'espace entre les cases
     uint16_t *ligne = pixels + (y0 + y) * largeurPx + x0;
-    for (int x = 0; x < CASE - 1; x++) ligne[x] = couleur;
+    for (int x = 0; x < tailleCase - 1; x++) ligne[x] = couleur;
   }
 }
 
@@ -76,7 +79,7 @@ static void placerFruit() {
 
 static void nouvellePartie() {
   memset(occupe, 0, sizeof(occupe));
-  for (int i = 0; i < largeurPx * rows * CASE; i++) pixels[i] = cFond;
+  for (int i = 0; i < largeurPx * rows * tailleCase; i++) pixels[i] = cFond;
 
   // Un serpent de 3 cases au milieu, tourné vers la droite
   int cx = cols / 2, cy = rows / 2;
@@ -190,7 +193,12 @@ static void boucle(lv_timer_t *) {
   }
 }
 
-// ================= API de l'app =================
+// ================= API du jeu (ouvert depuis l'app Jeux) =================
+uint16_t snakeRecord() {
+  chargerRecord();
+  return record;
+}
+
 void snakeCreate(lv_obj_t *contenu) {
   // Couleurs du thème actif, converties au format de l'image
   cFond  = lv_color_to_u16(lv_color_hex(COUL_CARTE));
@@ -201,28 +209,32 @@ void snakeCreate(lv_obj_t *contenu) {
   chargerRecord();
 
   labelScore = lv_label_create(contenu);
-  lv_obj_set_style_text_font(labelScore, &lv_font_montserrat_12, 0);
+  lv_obj_set_style_text_font(labelScore, uiGabarit().mini, 0);
   lv_obj_set_style_text_color(labelScore, lv_color_hex(COUL_TEXTE_2), 0);
 
   // Taille du plateau : tout l'espace restant, en nombre entier de cases.
   // On force le calcul de la mise en page pour connaître cet espace.
   lv_obj_update_layout(contenu);
   int32_t w = lv_obj_get_content_width(contenu);
-  int32_t h = lv_obj_get_content_height(contenu) - lv_obj_get_height(labelScore) - 8;
-  cols = min((int)(w / CASE), MAX_COTE);
-  rows = min((int)(h / CASE), MAX_COTE);
-  largeurPx = cols * CASE;
+  int32_t h = lv_obj_get_content_height(contenu) - lv_obj_get_height(labelScore) - uiPx(8);
+  tailleCase = uiPx(CASE_REF);
+  cols = min((int)(w / tailleCase), MAX_COTE);
+  rows = min((int)(h / tailleCase), MAX_COTE);
+  largeurPx = cols * tailleCase;
 
   // Image du plateau en PSRAM, allouée une seule fois pour la taille max.
   // On ne la libère jamais : l'écran de l'app reste affiché pendant l'animation
   // de sortie, et lirait sinon de la mémoire déjà rendue.
-  if (!pixels) {
-    pixels = (uint16_t *)heap_caps_malloc(MAX_COTE * CASE * MAX_COTE * CASE * sizeof(uint16_t),
-                                          MALLOC_CAP_SPIRAM);
+  // Si l'écran a changé et qu'il faut plus grand, on en prend une nouvelle (l'ancienne est
+  // abandonnée, pour la même raison : c'est rarissime).
+  size_t besoin = (size_t)MAX_COTE * tailleCase * MAX_COTE * tailleCase * sizeof(uint16_t);
+  if (!pixels || besoin > tailleImage) {
+    pixels = (uint16_t *)heap_caps_malloc(besoin, MALLOC_CAP_SPIRAM);
+    tailleImage = besoin;
   }
 
   canvas = lv_canvas_create(contenu);
-  lv_canvas_set_buffer(canvas, pixels, largeurPx, rows * CASE, LV_COLOR_FORMAT_RGB565);
+  lv_canvas_set_buffer(canvas, pixels, largeurPx, rows * tailleCase, LV_COLOR_FORMAT_RGB565);
 
   // Message par-dessus le plateau
   labelMessage = lv_label_create(canvas);
@@ -230,8 +242,8 @@ void snakeCreate(lv_obj_t *contenu) {
   lv_obj_set_style_text_color(labelMessage, lv_color_hex(COUL_TEXTE), 0);
   lv_obj_set_style_bg_color(labelMessage, lv_color_hex(COUL_FOND), 0);
   lv_obj_set_style_bg_opa(labelMessage, LV_OPA_80, 0);
-  lv_obj_set_style_pad_all(labelMessage, 8, 0);
-  lv_obj_set_style_radius(labelMessage, 8, 0);
+  lv_obj_set_style_pad_all(labelMessage, uiPx(8), 0);
+  lv_obj_set_style_radius(labelMessage, uiPx(8), 0);
   lv_obj_center(labelMessage);
 
   lvglCaptureEncodeur(true);              // L'encodeur est à nous !

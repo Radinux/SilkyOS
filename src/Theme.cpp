@@ -1,6 +1,7 @@
 #include <string.h>
 #include "Theme.h"
 #include "Storage.h"
+#include "Ui.h"
 
 // ---------- Palettes ----------
 // Même base sombre pour toutes, seul l'accent change.
@@ -23,10 +24,11 @@ const Palette palettes[] = {
 
 const uint8_t  NB_PALETTES   = sizeof(palettes) / sizeof(palettes[0]);
 const Palette *paletteActive = &palettes[0];
+static uint8_t paletteIndex  = 0;
 
-// Force du fondu d'accent en bas des cartes (0 = aucun, 255 = accent pur)
-static const uint8_t FONDU_REPOS = 60;     
-static const uint8_t FONDU_FOCUS = 80;     // ~27 % : la carte sélectionnée ressort
+// Teinte d'accent de la carte sélectionnée (0 = aucune, 255 = accent pur).
+// Cartes PLATES : un dégradé vertical fait des bandes visibles en 16 bits (RGB565).
+static const uint8_t TEINTE_FOCUS = 64;    // 25 %
 
 static lv_style_t styleCarte;
 static lv_style_t styleCarteFocus;
@@ -36,18 +38,22 @@ static lv_color_t fondu(uint32_t carte, uint8_t force) {
   return lv_color_mix(lv_color_hex(COUL_ACCENT), lv_color_hex(carte), force);
 }
 
-lv_color_t themeFonduCarte() { return fondu(COUL_CARTE, FONDU_REPOS); }
+lv_color_t themeTeinteFocus() { return fondu(COUL_CARTE, TEINTE_FOCUS); }
 
 // Recolore nos styles et prévient LVGL que les objets qui les utilisent doivent se redessiner
 static void majStyles() {
-  // Carte : couleur habituelle en haut, légèrement teintée d'accent en bas
   lv_style_set_bg_color(&styleCarte, lv_color_hex(COUL_CARTE));
-  lv_style_set_bg_grad_color(&styleCarte, fondu(COUL_CARTE, FONDU_REPOS));
   lv_style_set_text_color(&styleCarte, lv_color_hex(COUL_TEXTE));
 
-  // Carte sélectionnée : un cran plus claire, et un fondu plus marqué
-  lv_style_set_bg_color(&styleCarteFocus, lv_color_hex(COUL_CARTE_FOCUS));
-  lv_style_set_bg_grad_color(&styleCarteFocus, fondu(COUL_CARTE_FOCUS, FONDU_FOCUS));
+  // Dimensions : suivent la taille de l'écran (recalculées à chaque rotation)
+  lv_style_set_radius(&styleCarte, uiPx(12));
+  lv_style_set_border_width(&styleCarte, uiPx(3));      // Filet gauche TOUJOURS présent...
+  lv_style_set_pad_left(&styleCarte, uiPx(12) - uiPx(3));   // ...sa largeur est prise sur la marge
+  lv_style_set_pad_right(&styleCarte, uiPx(12));
+  lv_style_set_pad_ver(&styleCarte, uiPx(9));
+
+  // Carte sélectionnée : teintée d'accent, avec un filet d'accent à gauche
+  lv_style_set_bg_color(&styleCarteFocus, themeTeinteFocus());
   lv_style_set_border_color(&styleCarteFocus, lv_color_hex(COUL_ACCENT));
 
   lv_obj_report_style_change(&styleCarte);
@@ -55,18 +61,16 @@ static void majStyles() {
 }
 
 void themeInit() {
-  // Carte : gris très foncé, bien arrondie, sans ombre, avec un fondu vertical
+  // Carte : gris très foncé, plate, arrondie, sans ombre
   lv_style_init(&styleCarte);
   lv_style_set_bg_opa(&styleCarte, LV_OPA_COVER);
-  lv_style_set_bg_grad_dir(&styleCarte, LV_GRAD_DIR_VER);   // bg_color en haut → grad_color en bas
-  lv_style_set_radius(&styleCarte, 14);
+  lv_style_set_bg_grad_dir(&styleCarte, LV_GRAD_DIR_NONE);
   lv_style_set_shadow_width(&styleCarte, 0);
-  lv_style_set_border_width(&styleCarte, 2);             // Bordure TOUJOURS présente...
-  lv_style_set_border_opa(&styleCarte, LV_OPA_TRANSP);   // ...mais invisible au repos
-  lv_style_set_pad_hor(&styleCarte, 8);                  // 10 - 2 : compense la bordure
-  lv_style_set_pad_ver(&styleCarte, 8);
+  lv_style_set_border_side(&styleCarte, LV_BORDER_SIDE_LEFT);
+  lv_style_set_border_opa(&styleCarte, LV_OPA_TRANSP);   // Filet invisible au repos
+  // Rayon, filet et marges : dans majStyles(), ils dépendent de la taille de l'écran
 
-  // Carte sélectionnée : un cran plus claire, la bordure devient visible (même épaisseur)
+  // Carte sélectionnée : fond teinté, le filet d'accent apparaît
   lv_style_init(&styleCarteFocus);
   lv_style_set_border_opa(&styleCarteFocus, LV_OPA_COVER);
   lv_style_set_outline_width(&styleCarteFocus, 0);       // Pas le contour du thème
@@ -76,6 +80,7 @@ void themeInit() {
 
 void themeAppliquer(uint8_t index) {
   if (index >= NB_PALETTES) index = 0;
+  paletteIndex  = index;
   paletteActive = &palettes[index];
 
   majStyles();
@@ -86,16 +91,51 @@ void themeAppliquer(uint8_t index) {
       lv_color_hex(COUL_ACCENT),
       lv_color_hex(COUL_VERT),
       true,                            // Mode sombre
-      LV_FONT_DEFAULT);
+      uiGabarit().texte);              // Police par défaut : suit la taille de l'écran
   lv_display_set_theme(disp, theme);
 }
 
+static lv_obj_t *carteAllumee = nullptr;         // Carte allumée par le widget qu'elle contient
+
+static void carteSupprCb(lv_event_t *e) {
+  if (lv_event_get_target(e) == carteAllumee) carteAllumee = nullptr;
+}
+
+void themeAdapter() { themeAppliquer(paletteIndex); }
+
+void themeLigneReglage(lv_obj_t *carte) { lv_obj_add_flag(carte, LV_OBJ_FLAG_USER_2); }
+
 void themeCarte(lv_obj_t *obj) {
+  lv_obj_add_flag(obj, LV_OBJ_FLAG_USER_1);      // "Je suis une carte" : voir themeFocusCb()
+  lv_obj_add_event_cb(obj, carteSupprCb, LV_EVENT_DELETE, nullptr);
   lv_obj_add_style(obj, &styleCarte, 0);
   // À l'encodeur, un widget est FOCUSED *et* FOCUS_KEY, et FOCUS_KEY l'emporte :
   // on applique notre style aux deux, sinon le contour du thème revient par FOCUS_KEY
   lv_obj_add_style(obj, &styleCarteFocus, LV_STATE_FOCUSED);
   lv_obj_add_style(obj, &styleCarteFocus, LV_STATE_FOCUS_KEY);
+}
+
+// Un widget (interrupteur, liste, curseur) reçoit le focus dans une LIGNE À UN SEUL RÉGLAGE
+// (marquée themeLigneReglage) : c'est la ligne entière qui s'allume, pas le petit widget, qui
+// ne garde un contour qu'en cours d'édition. Ailleurs (plusieurs widgets dans une carte, comme
+// les rouleaux du minuteur), chaque widget garde sa propre surbrillance.
+void themeFocusCb(lv_group_t *g) {
+  if (carteAllumee) {
+    lv_obj_remove_state(carteAllumee, (lv_state_t)(LV_STATE_FOCUSED | LV_STATE_FOCUS_KEY));
+  }
+  carteAllumee = nullptr;
+
+  lv_obj_t *focus = lv_group_get_focused(g);
+  if (!focus || lv_obj_has_flag(focus, LV_OBJ_FLAG_USER_1)) return;    // Une carte : rien à faire
+
+  for (lv_obj_t *p = lv_obj_get_parent(focus); p; p = lv_obj_get_parent(p)) {
+    if (!lv_obj_has_flag(p, LV_OBJ_FLAG_USER_2)) continue;
+    lv_obj_add_state(p, (lv_state_t)(LV_STATE_FOCUSED | LV_STATE_FOCUS_KEY));
+    carteAllumee = p;
+    lv_obj_set_style_outline_width(focus, 0, LV_STATE_FOCUS_KEY);
+    lv_obj_set_style_outline_width(focus, uiPx(2), LV_STATE_FOCUS_KEY | LV_STATE_EDITED);
+    break;
+  }
 }
 
 const char *themeOptions() {

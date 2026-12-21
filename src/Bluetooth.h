@@ -6,6 +6,6 @@
 
 void btInit();          // Démarre le Bluetooth et le rend visible
 void btTache();         // Appelée par la tâche réseau : traite les messages reçus
-bool btConnecte();      // Un téléphone est-il connecté ?
+bool btConnecte();      // L'app Compagnon est-elle connectée (et à l'écoute) ?
 
 #endif

@@ -19,6 +19,9 @@ import java.util.Locale
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
+/** Une ville trouvée par la recherche : "Pont-a-Mousson" + "Grand Est, France". */
+data class VilleTrouvee(val lieu: Lieu, val region: String)
+
 data class Jour(val min: Int, val max: Int, val code: Int, val pluie: Int)
 
 data class MeteoVille(
@@ -88,6 +91,31 @@ object Meteo {
             uv       = d.getJSONArray("uv_index_max").optDouble(0, 0.0).roundToInt(),
             jours    = jours,
         )
+    }
+
+    // ---------------------------------------------------------------- Recherche de ville
+
+    /** Géocodage Open-Meteo (gratuit, sans clé), noms en français. */
+    suspend fun chercherVilles(texte: String): List<VilleTrouvee> = withContext(Dispatchers.IO) {
+        val q = java.net.URLEncoder.encode(texte.trim(), "UTF-8")
+        val cnx = URL("https://geocoding-api.open-meteo.com/v1/search?name=$q&count=10&language=fr&format=json")
+            .openConnection() as HttpURLConnection
+        cnx.connectTimeout = 10_000
+        cnx.readTimeout = 10_000
+        val corps = try {
+            if (cnx.responseCode != 200) error("Recherche : erreur HTTP ${cnx.responseCode}")
+            cnx.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            cnx.disconnect()
+        }
+        val res = JSONObject(corps).optJSONArray("results") ?: return@withContext emptyList()
+        List(res.length()) { res.getJSONObject(it) }.map { o ->
+            VilleTrouvee(
+                lieu = Lieu(Protocole.nomPourSilky(o.getString("name")), o.getDouble("latitude"), o.getDouble("longitude")),
+                region = listOf(o.optString("admin1"), o.optString("country"))
+                    .filter { it.isNotBlank() }.joinToString(", "),
+            )
+        }
     }
 
     // ---------------------------------------------------------------- Position du téléphone

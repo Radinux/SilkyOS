@@ -143,6 +143,20 @@ class LienBle(private val ctx: Context) {
         trouve
     }
 
+    /**
+     * Se désabonne avant de partir : si une autre app garde la liaison avec SilkyOS
+     * (Android la partage entre apps), il ne nous croit plus à l'écoute.
+     */
+    suspend fun desabonner() {
+        val g = gatt ?: return
+        val tx = g.getService(Protocole.SERVICE)?.getCharacteristic(Protocole.TX) ?: return
+        val cccd = tx.getDescriptor(Protocole.CCCD) ?: return
+        g.setCharacteristicNotification(tx, false)
+        if (g.writeDescriptor(cccd, BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE) == BluetoothStatusCodes.SUCCESS) {
+            withTimeoutOrNull(2_000) { attendre<Evt.Abonnement>(2_000, "désabonnement") }
+        }
+    }
+
     fun fermer() {
         gatt?.let {
             it.disconnect()
