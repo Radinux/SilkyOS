@@ -18,6 +18,9 @@ uint16_t casseRecord();
 void     esquiveCreate(lv_obj_t *contenu);
 void     esquiveExit();
 uint16_t esquiveRecord();
+void     duelCreate(lv_obj_t *contenu);
+void     duelExit();
+uint16_t duelRecord();
 
 struct Jeu {
   const char *nom;
@@ -32,6 +35,7 @@ static const Jeu jeux[] = {
   { "Snake", ICO_SERPENT, 0x30D158, snakeCreate, snakeExit, snakeRecord },
   { "Briques",       ICO_BRIQUES, 0xFF9F0A, casseCreate, casseExit, casseRecord },
   { "Esquive",       ICO_FUSEE,   0x64D2FF, esquiveCreate, esquiveExit, esquiveRecord },
+  { "Duel",          ICO_RAQUETTE, 0xBF5AF2, duelCreate, duelExit, duelRecord },
 };
 static const uint8_t NB_JEUX = sizeof(jeux) / sizeof(jeux[0]);
 
