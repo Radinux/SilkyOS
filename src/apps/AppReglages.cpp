@@ -13,13 +13,15 @@ void wifiPageCreate(lv_obj_t *contenu);
 void wifiPageExit();
 void infosCreate(lv_obj_t *contenu);
 void infosExit();
+void majPageCreate(lv_obj_t *contenu);
+void majPageExit();
 
 static lv_obj_t *sliderLumi, *swSens, *ddWifi, *ddRotation, *ddTheme, *ddVeille, *ddMenu;
-static lv_obj_t *btnWifi, *btnSysteme, *labelReset;
+static lv_obj_t *btnWifi, *btnSysteme, *btnMaj, *labelReset;
 static lv_obj_t *swAod;
 
 // Élément à refocaliser quand l'écran est reconstruit
-enum { FOCUS_AUCUN = -1, FOCUS_WIFI, FOCUS_SYSTEME, FOCUS_THEME, FOCUS_ROTATION };
+enum { FOCUS_AUCUN = -1, FOCUS_WIFI, FOCUS_SYSTEME, FOCUS_THEME, FOCUS_ROTATION, FOCUS_MAJ };
 static int8_t focusRetour = FOCUS_AUCUN;
 
 static bool resetArme = false;
@@ -80,6 +82,11 @@ static void veilleCb(lv_event_t *e) {
 static void pageWifiCb(lv_event_t *e) {
   focusRetour = FOCUS_WIFI;
   uiOuvrirPage("Infos WiFi", wifiPageCreate, wifiPageExit);
+}
+
+static void pageMajCb(lv_event_t *e) {
+  focusRetour = FOCUS_MAJ;
+  uiOuvrirPage("Mise a jour", majPageCreate, majPageExit);
 }
 
 static void pageSystemeCb(lv_event_t *e) {
@@ -157,6 +164,7 @@ void reglagesCreate(lv_obj_t *contenu) {
 
   // --- Système ---
   creerSection(contenu, "Systeme");
+  btnMaj     = creerBoutonPage(contenu, "Mise a jour",   pageMajCb);
   btnSysteme = creerBoutonPage(contenu, "Infos systeme", pageSystemeCb);
 
   // Réinitialisation : carte normale, texte rouge (action destructrice façon iOS)
@@ -175,6 +183,7 @@ void reglagesCreate(lv_obj_t *contenu) {
   // Écran reconstruit (retour de sous-page, changement de thème) : on remet le focus
   if (focusRetour == FOCUS_WIFI)    lv_group_focus_obj(btnWifi);
   if (focusRetour == FOCUS_SYSTEME) lv_group_focus_obj(btnSysteme);
+  if (focusRetour == FOCUS_MAJ)     lv_group_focus_obj(btnMaj);
   if (focusRetour == FOCUS_THEME)   lv_group_focus_obj(ddTheme);
   if (focusRetour == FOCUS_ROTATION) lv_group_focus_obj(ddRotation);
   focusRetour = FOCUS_AUCUN;

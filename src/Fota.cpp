@@ -13,7 +13,15 @@ static const char *URL_VERSION =
 
 static const uint8_t BATTERIE_MIN = 30;    // % minimum pour installer hors USB
 
-static bool dejaVerifie = false;
+static volatile bool     dejaVerifie   = false;
+static volatile FotaEtat etat          = FOTA_JAMAIS;
+static volatile uint32_t derniereVerif = 0;
+static char              versionDistante[12] = "";
+
+void        fotaVerifierMaintenant() { dejaVerifie = false; }
+FotaEtat    fotaEtat()               { return etat; }
+const char *fotaVersionDistante()    { return versionDistante; }
+uint32_t    fotaDerniereVerif()      { return derniereVerif; }
 
 // Télécharge et installe le firmware, en montrant la progression à l'écran
 static void installer(const String &url) {
@@ -42,10 +50,12 @@ static void installer(const String &url) {
   } else {
     Serial.printf("[FOTA] Echec : %s\n", httpUpdate.getLastErrorString().c_str());
     netOtaSignaler(OTA_ECHEC, 0);
+    etat = FOTA_ERREUR;
   }
 }
 
 static void verifier() {
+  etat = FOTA_VERIFICATION;
   WiFiClientSecure client;
   client.setInsecure();
   HTTPClient http;
@@ -56,6 +66,8 @@ static void verifier() {
   if (code != HTTP_CODE_OK) {
     Serial.printf("[FOTA] Erreur HTTP %d\n", code);
     http.end();
+    etat = FOTA_ERREUR;
+    derniereVerif = millis();
     return;
   }
 
@@ -63,27 +75,37 @@ static void verifier() {
   http.end();
 
   JsonDocument doc;
-  deserializeJson(doc, corps);
+  derniereVerif = millis();
+  if (deserializeJson(doc, corps) || doc["build"].isNull()) {
+    Serial.println("[FOTA] version.json illisible");
+    etat = FOTA_ERREUR;
+    return;
+  }
 
   int buildDistant = doc["build"].as<int>();
+  strlcpy(versionDistante, doc["version"] | "", sizeof(versionDistante));
   Serial.printf("[FOTA] Local %d, distant %d\n", SILKY_BUILD, buildDistant);
 
   if (buildDistant <= SILKY_BUILD) {
     Serial.println("[FOTA] SilkyOS est a jour");
+    etat = FOTA_A_JOUR;
     return;
   }
 
   Serial.println("[FOTA] Mise a jour disponible !");
+  etat = FOTA_DISPONIBLE;
 
   // Sécurité : jamais d'installation sur une batterie faible (une coupure en pleine écriture...)
   if (!batteryOnUsb() && batteryPercent() < BATTERIE_MIN) {
     Serial.println("[FOTA] Batterie trop faible, installation reportee");
+    etat = FOTA_BATTERIE;
     return;
   }
 
   String url = doc["url"].as<String>();
   if (url.length() == 0) {
     Serial.println("[FOTA] Pas d'URL de firmware dans version.json");
+    etat = FOTA_ERREUR;
     return;
   }
 
