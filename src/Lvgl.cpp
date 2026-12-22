@@ -90,6 +90,10 @@ static bool peutDefiler(bool versBas) {
 
 // Le focus est-il dans une liste "aimantée" (molette du menu) ? Elle reçoit alors les crans
 // bruts (lvglPopRoue) et fait défiler elle-même, selon la vitesse de rotation.
+// Vitesse de rotation dans les listes à focus (Réglages...), en crans/s, lissée
+static float    vitesseFocus = 0;
+static uint32_t dernierCranFocus = 0;
+
 static bool dansRoue() {
   lv_obj_t *focus = lv_group_get_focused(groupe);
   lv_obj_t *p = focus ? lv_obj_get_parent(focus) : nullptr;
@@ -142,12 +146,27 @@ static void encoderReadCb(lv_indev_t *indev, lv_indev_data_t *data) {
     evtScroll += diff;
     diff = 0;
   } else if (diff != 0 && !lv_group_get_editing(groupe)) {
+    // Tourner vite saute plusieurs widgets (jusqu'à 4 par cran), comme la molette du menu
+    uint32_t maintenant = millis();
+    uint32_t dt = maintenant - dernierCranFocus;
+    float inst = (dt > 0 && dt < 300) ? 1000.0f * abs(diff) / dt : 0.0f;
+    vitesseFocus = (dt >= 300) ? inst : vitesseFocus * 0.5f + inst * 0.5f;
+    dernierCranFocus = maintenant;
+    int gain = vitesseFocus > 20 ? 4 : vitesseFocus > 13 ? 3 : vitesseFocus > 7 ? 2 : 1;
+
     diff = (diff > 0) ? 1 : -1;               // Un cran à la fois
     bool versBas = (diff > 0);
 
     if (focusAuBout(versBas) && peutDefiler(versBas)) {
       // Au bout des widgets, mais il reste de la page à voir : on la fait défiler
       evtScroll += diff;
+      diff = 0;
+    } else if (gain > 1) {
+      // Rapide : on avance nous-mêmes, sans reboucler au bout de la liste
+      for (int i = 0; i < gain && !focusAuBout(versBas); i++) {
+        if (versBas) lv_group_focus_next(groupe);
+        else         lv_group_focus_prev(groupe);
+      }
       diff = 0;
     } else if (lv_anim_count_running() > 0) {
       diff = 0;                               // Rien pendant une animation

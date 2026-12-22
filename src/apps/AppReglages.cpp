@@ -200,7 +200,7 @@ static const char *resume(uint8_t i) {
   static const char *wifi[] = { "OFF", "AP", "Box" };
   switch (i) {
     case 2: return reglages.modeWifi < 3 ? wifi[reglages.modeWifi] : "";
-    case 4: return langueAnglais() ? "English" : "Francais";
+    case 4: return langueAnglais() ? "EN" : "FR";
     default: return "";
   }
 }
