@@ -94,6 +94,16 @@ static bool peutDefiler(bool versBas) {
 static float    vitesseFocus = 0;
 static uint32_t dernierCranFocus = 0;
 
+// Une page qui défile ou un écran qui arrive : on attend. Les animations sans rapport
+// (titre qui défile en boucle, barre de volume...) ne bloquent pas la molette.
+static bool defilementEnCours() {
+  lv_obj_t *focus = lv_group_get_focused(groupe);
+  for (lv_obj_t *o = focus ? lv_obj_get_parent(focus) : nullptr; o; o = lv_obj_get_parent(o)) {
+    if (lv_anim_get(o, nullptr)) return true;
+  }
+  return false;
+}
+
 static bool dansRoue() {
   lv_obj_t *focus = lv_group_get_focused(groupe);
   lv_obj_t *p = focus ? lv_obj_get_parent(focus) : nullptr;
@@ -168,8 +178,8 @@ static void encoderReadCb(lv_indev_t *indev, lv_indev_data_t *data) {
         else         lv_group_focus_prev(groupe);
       }
       diff = 0;
-    } else if (lv_anim_count_running() > 0) {
-      diff = 0;                               // Rien pendant une animation
+    } else if (defilementEnCours()) {
+      diff = 0;                               // Rien pendant un défilement
     }
     // Sinon, LVGL déplace le focus, et reboucle au début ou à la fin si besoin
   }

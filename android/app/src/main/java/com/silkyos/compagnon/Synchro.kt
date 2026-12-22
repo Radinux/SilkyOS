@@ -100,6 +100,12 @@ object Synchro {
     class Travailleur(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
         override suspend fun doWork(): Result {
             if (Stockage.adresse(applicationContext) == null) return Result.success()
+            // Le Honor tue parfois l'écoute des notifications sans la relancer : on la réveille ici aussi
+            if (EcouteNotifs.accesAccorde(applicationContext)) runCatching {
+                android.service.notification.NotificationListenerService.requestRebind(
+                    android.content.ComponentName(applicationContext, EcouteNotifs::class.java)
+                )
+            }
             lancer(applicationContext, premierPlan = false)
             // Échec ou non, on attend la prochaine période : inutile d'insister si SilkyOS est loin
             return Result.success()
