@@ -80,6 +80,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        // Une fois : demander à échapper à l'économie d'énergie (sinon Android coupe le service)
+        if (Stockage.adresse(this) != null && !Batterie.libre(this) && !Stockage.batterieDemandee(this)) {
+            Stockage.marquerBatterieDemandee(this)
+            Batterie.demander(this)
+        }
+        // Après une mise à jour de l'app, Android oublie parfois de relancer l'écoute des notifications
+        if (EcouteNotifs.accesAccorde(this)) {
+            android.service.notification.NotificationListenerService.requestRebind(
+                android.content.ComponentName(this, EcouteNotifs::class.java)
+            )
+        }
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -369,6 +380,8 @@ private fun Reglages(auto: Boolean, adresse: String, changerAuto: (Boolean) -> U
         Trait()
         Notifications()
         Trait()
+        Batterie()
+        Trait()
         Column(
             Modifier
                 .fillMaxWidth()
@@ -397,6 +410,49 @@ private fun Reglages(auto: Boolean, adresse: String, changerAuto: (Boolean) -> U
             dismissButton = {
                 TextButton(onClick = { confirmer = false }) { Text("Annuler", color = Coul.texte) }
             },
+        )
+    }
+}
+
+/** Échapper à l'économie d'énergie d'Android : sans ça, il endort le service en arrière-plan. */
+object Batterie {
+    fun libre(ctx: android.content.Context) =
+        ctx.getSystemService(android.os.PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
+
+    @android.annotation.SuppressLint("BatteryLife")
+    fun demander(ctx: android.content.Context) {
+        val i = if (libre(ctx)) android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+        else android.content.Intent(
+            android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+            android.net.Uri.parse("package:${ctx.packageName}"),
+        )
+        runCatching { ctx.startActivity(i) }
+    }
+}
+
+@Composable
+private fun Batterie() {
+    val ctx = LocalContext.current
+    var libre by remember { mutableStateOf(Batterie.libre(ctx)) }
+    val cycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(cycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) libre = Batterie.libre(ctx)
+        }
+        cycle.addObserver(obs)
+        onDispose { cycle.removeObserver(obs) }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable { Batterie.demander(ctx) }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+    ) {
+        Text("Fonctionner en arrière-plan", color = Coul.texte, fontSize = 16.sp)
+        Text(
+            if (libre) "Autorisé : notifications et musique restent actives"
+            else "Touche pour retirer l'app de l'économie d'énergie",
+            color = if (libre) Coul.texte2 else Coul.rouge, fontSize = 13.sp,
         )
     }
 }

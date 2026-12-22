@@ -12,6 +12,9 @@ object Stockage {
     fun associer(ctx: Context, adresse: String) = prefs(ctx).edit { putString("adresse", adresse) }
     fun oublier(ctx: Context) = prefs(ctx).edit { clear() }
 
+    fun batterieDemandee(ctx: Context) = prefs(ctx).getBoolean("batterie_demandee", false)
+    fun marquerBatterieDemandee(ctx: Context) = prefs(ctx).edit { putBoolean("batterie_demandee", true) }
+
     fun notifs(ctx: Context) = prefs(ctx).getBoolean("notifs", true)
     fun definirNotifs(ctx: Context, actif: Boolean) = prefs(ctx).edit { putBoolean("notifs", actif) }
 

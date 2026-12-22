@@ -11,6 +11,8 @@
 #include "UiInterne.h"
 
 static lv_obj_t *labelHeure, *labelBatterie, *barreAppui;
+static lv_obj_t *pointNotif;                       // Notifications non lues, à droite de l'heure
+static bool      pointAPlacer = true;
 static lv_obj_t *zoneConnexion, *icoWifi, *icoBt;   // Au centre de la barre, dans les apps
 static bool      connexionVoulue = false;          // false sur le launcher : son logo est au centre
 
@@ -33,6 +35,7 @@ static void majHeure() {
 
   if (minute < 0) lv_label_set_text(labelHeure, "--:--");
   else            lv_label_set_text_fmt(labelHeure, "%02d:%02d", t.tm_hour, t.tm_min);
+  pointAPlacer = true;                            // La largeur de l'heure a pu changer
 }
 
 // Ne redessine que quand l'affichage change
@@ -71,6 +74,21 @@ static void majConnexion() {
   lv_obj_set_hidden(zoneConnexion, !connexionVoulue || (!wifi && !bt));
   lv_obj_set_hidden(icoWifi, !wifi);
   lv_obj_set_hidden(icoBt,   !bt);
+}
+
+static void majPoint() {
+  static int8_t dernier = -1;
+  bool visible = notifsNonLues() && !lv_obj_has_flag(labelHeure, LV_OBJ_FLAG_HIDDEN);
+  if (visible != dernier) {
+    dernier = visible;
+    lv_obj_set_hidden(pointNotif, !visible);
+    pointAPlacer = true;
+  }
+  if (visible && pointAPlacer) {
+    pointAPlacer = false;
+    lv_obj_update_layout(labelHeure);
+    lv_obj_align_to(pointNotif, labelHeure, LV_ALIGN_OUT_RIGHT_MID, uiPx(5), 0);
+  }
 }
 
 // ---------- Barre d'appui (bas de l'écran) ----------
@@ -135,6 +153,14 @@ void barresCreer() {
   lv_label_set_text(icoBt, LV_SYMBOL_BLUETOOTH);
   lv_obj_set_style_text_color(icoBt, lv_color_hex(0x0A84FF), 0);   // Bleu Bluetooth
 
+  pointNotif = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(pointNotif);
+  lv_obj_set_style_radius(pointNotif, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_opa(pointNotif, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(pointNotif, lv_color_hex(0xFF453A), 0);   // Rouge de l'app Notifs
+  lv_obj_remove_flag(pointNotif, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_hidden(pointNotif, true);
+
   creerBarreAppui();
 }
 
@@ -145,6 +171,8 @@ void barresMontrer() {
   lv_obj_align(labelHeure,    LV_ALIGN_TOP_LEFT,   uiPx(8),  uiPx(4));
   lv_obj_align(labelBatterie, LV_ALIGN_TOP_RIGHT, -uiPx(8), uiPx(4));
   lv_obj_set_height(barreAppui, uiPx(6));
+  lv_obj_set_size(pointNotif, uiPx(7), uiPx(7));
+  pointAPlacer = true;
 
   lv_obj_set_style_text_font(icoWifi, uiGabarit().mini, 0);
   lv_obj_set_style_text_font(icoBt,   uiGabarit().mini, 0);
@@ -160,6 +188,7 @@ void barresMaj() {
   majHeure();
   majBatterie();
   majConnexion();
+  majPoint();
   majAppui();
 }
 

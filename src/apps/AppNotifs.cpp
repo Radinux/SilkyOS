@@ -6,7 +6,8 @@
 
 // =====================================================================================
 //  Notifs : les 6 dernières notifications reçues du téléphone (en mémoire, perdues au
-//  redémarrage). Mises à jour en direct si l'app est ouverte.
+//  redémarrage). Mises à jour en direct si l'app est ouverte ; sinon, un point dans la
+//  barre d'état signale qu'il y en a de nouvelles.
 // =====================================================================================
 
 static const uint8_t NB_MAX = 6;
@@ -21,6 +22,9 @@ struct Notif {
 static Notif   notifs[NB_MAX];
 static uint8_t nb      = 0;
 static bool    ouverte = false;
+static bool    nonLues = false;
+
+bool notifsNonLues() { return nonLues; }
 
 // Appelée par la tâche de l'UI quand le bandeau s'affiche
 void notifsMemoriser(const char *app, const char *titre, const char *texte) {
@@ -31,6 +35,7 @@ void notifsMemoriser(const char *app, const char *titre, const char *texte) {
   notifs[0].quand = millis();
   if (nb < NB_MAX) nb++;
   if (ouverte) uiRecharger();
+  else         nonLues = true;
 }
 
 static void age(char *dest, size_t taille, uint32_t quand) {
@@ -55,6 +60,7 @@ static void effacerCb(lv_event_t *) {
 
 void notifsCreate(lv_obj_t *contenu) {
   ouverte = true;
+  nonLues = false;
 
   if (nb == 0) {
     lv_obj_set_flex_align(contenu, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);

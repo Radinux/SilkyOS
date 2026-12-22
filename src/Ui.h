@@ -14,8 +14,9 @@ void uiOuvrirPage(const char *titre, void (*onCreate)(lv_obj_t *),
 void uiRecharger(); // Reconstruit l'écran courant
 void uiAlerte(const char *titre,
               const char *texte, bool flash = false);   // flash : tout l'écran clignote (alarme) // Alerte plein écran bloquante
-// Notification du téléphone : affichée en bandeau. Appelable depuis n'importe quelle tâche
+// Notification du téléphone : rangée dans l'app Notifs. Appelable depuis n'importe quelle tâche
 void uiNotifier(const char *app, const char *titre, const char *texte);
+bool notifsNonLues();             // Point dans la barre d'état
 bool uiPaysage();                 // L'écran est-il plus large que haut ?
 
 // ---------- Gabarit : la place disponible et l'échelle de texte ----------

@@ -13,6 +13,7 @@ import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationManagerCompat
@@ -123,6 +124,7 @@ class EcouteNotifs : NotificationListenerService() {
     /** La session qui joue, sinon la première (la plus récente). */
     private fun choisir(liste: List<MediaController>) {
         val c = liste.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING } ?: liste.firstOrNull()
+        Log.d(TAG, "sessions: ${liste.map { it.packageName }} -> ${c?.packageName}")
         if (c?.sessionToken != controleur?.sessionToken) {
             controleur?.unregisterCallback(rappelControleur)
             controleur = c
@@ -180,7 +182,8 @@ class EcouteNotifs : NotificationListenerService() {
         val etat = etatMusique()
         if (!force && etat == dernierEtat) return
         dernierEtat = etat
-        portee.launch { gatt.withLock { runCatching { if (l.connecte) l.envoyer(etat) } } }
+        Log.d(TAG, "etat -> $etat")
+        portee.launch { gatt.withLock { runCatching { if (l.connecte) l.envoyer(etat) }.onFailure { Log.w(TAG, "envoi etat", it) } } }
     }
 
     /** La connexion longue : se reconnecte si SilkyOS s'éloigne, s'arrête quand la musique s'arrête. */
@@ -193,12 +196,15 @@ class EcouteNotifs : NotificationListenerService() {
                     gatt.withLock { l.connecter(Stockage.adresse(applicationContext)!!) }
                     lien = l
                     lienMusique = true
+                    Log.d(TAG, "lien musique etabli")
                     envoyerEtat(force = true)
                     while (isActive && l.connecte && musiqueActive()) {
                         val o = l.prochain(1_000) ?: continue
+                        Log.d(TAG, "recu $o")
                         if (o.optString("t") == "cmd") principal.post { executer(o.optString("c")) }
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    Log.w(TAG, "lien musique", e)
                 } finally {
                     lien = null
                     lienMusique = false
@@ -235,6 +241,7 @@ class EcouteNotifs : NotificationListenerService() {
     companion object {
         /** Une connexion longue est en place (Synchro ne doit pas se désabonner). */
         @Volatile var lienMusique = false
+        private const val TAG = "SilkyMusique"
 
         fun accesAccorde(ctx: Context) =
             NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)

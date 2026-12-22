@@ -12,8 +12,18 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Météo : Open-Meteo -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Demander à échapper à l'économie d'énergie : la liaison musique et les notifications tiennent -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="true" />
+
+    <!-- Nom des apps qui envoient notifications et musique (Android 11+ les cache sinon) -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
         android:allowBackup="false"
