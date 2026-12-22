@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include <Preferences.h>
 #include <esp_heap_caps.h>
 #include "../App.h"
@@ -61,7 +62,7 @@ static void dessinerCase(uint16_t c, uint16_t couleur) {
 }
 
 static void majScore() {
-  lv_label_set_text_fmt(labelScore, "Score %u     Record %u", score, record);
+  lv_label_set_text_fmt(labelScore, T("Score %u     Record %u", "Score %u     Best %u"), score, record);
 }
 
 static void afficherMessage(const char *texte) {
@@ -185,9 +186,9 @@ static void boucle(lv_timer_t *) {
         record = score;
         sauverRecord();
         majScore();
-        afficherMessage("Nouveau record !\nClic pour rejouer");
+        afficherMessage(T("Nouveau record !\nClic pour rejouer", "New record!\nClick to replay"));
       } else {
-        afficherMessage("Perdu !\nClic pour rejouer");
+        afficherMessage(T("Perdu !\nClic pour rejouer", "Game over!\nClick to replay"));
       }
     }
   }
@@ -249,7 +250,7 @@ void snakeCreate(lv_obj_t *contenu) {
   lvglCaptureEncodeur(true);              // L'encodeur est à nous !
   nouvellePartie();
   etat = PRET;
-  afficherMessage("Clic pour jouer");
+  afficherMessage(T("Clic pour jouer", "Click to play"));
 
   timerJeu = lv_timer_create(boucle, 20, nullptr);
 }

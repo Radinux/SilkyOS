@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include "../App.h"
 #include "../Ui.h"
 #include "../Clock.h"
@@ -10,6 +11,8 @@ static lv_obj_t   *labelHeure, *labelSec, *barreSec, *labelDate, *labelSync, *dd
 static lv_timer_t *timerHorloge = nullptr;
 static int         derniereSec  = -1;
 
+static const char *joursEn[] = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+static const char *moisEn[]  = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };
 static const char *jours[] = { "Dimanche", "Lundi", "Mardi", "Mercredi",
                                "Jeudi", "Vendredi", "Samedi" };
 static const char *mois[]  = { "janv.", "fevr.", "mars", "avril", "mai", "juin",
@@ -23,7 +26,7 @@ static void majHorloge(lv_timer_t *) {
     lv_label_set_text(labelSec, "");
     lv_bar_set_value(barreSec, 0, LV_ANIM_OFF);
     lv_label_set_text(labelDate, "");
-    lv_label_set_text(labelSync, "En attente du WiFi");
+    lv_label_set_text(labelSync, T("En attente du WiFi", "Waiting for WiFi"));
     derniereSec = -1;
     return;
   }
@@ -34,8 +37,9 @@ static void majHorloge(lv_timer_t *) {
   lv_label_set_text_fmt(labelHeure, "%02d:%02d", t.tm_hour, t.tm_min);
   lv_label_set_text_fmt(labelSec, "%02d", t.tm_sec);
   lv_bar_set_value(barreSec, t.tm_sec * 1000 / 59, LV_ANIM_OFF);   // La minute qui se remplit
-  lv_label_set_text_fmt(labelDate, "%s %d %s", jours[t.tm_wday], t.tm_mday, mois[t.tm_mon]);
-  lv_label_set_text(labelSync, clockHeureEte() ? "NTP - heure d'ete" : "Sync NTP");
+  if (langueAnglais()) lv_label_set_text_fmt(labelDate, "%s, %s %d", joursEn[t.tm_wday], moisEn[t.tm_mon], t.tm_mday);
+  else                 lv_label_set_text_fmt(labelDate, "%s %d %s", jours[t.tm_wday], t.tm_mday, mois[t.tm_mon]);
+  lv_label_set_text(labelSync, clockHeureEte() ? T("NTP - heure d'ete", "NTP - summer time") : "NTP sync");
 }
 
 static void fuseauCb(lv_event_t *e) {
@@ -90,11 +94,11 @@ void horlogeCreate(lv_obj_t *contenu) {
   lv_obj_set_style_text_align(labelSync, LV_TEXT_ALIGN_CENTER, 0);   // ...en restant centré
 
   // --- Droite : fuseau et heure d'été ---
-  creerSection(droite, "Reglages");
-  ddFuseau = creerDropdown(droite, "Fuseau", clockFuseauOptions(), fuseauCb);
+  creerSection(droite, T("Reglages", "Settings"));
+  ddFuseau = creerDropdown(droite, T("Fuseau", "Time zone"), clockFuseauOptions(), fuseauCb);
   dropdownSetValeur(ddFuseau, reglages.fuseau);
 
-  lv_obj_t *ligne = creerLigne(droite, "Ete auto");
+  lv_obj_t *ligne = creerLigne(droite, T("Ete auto", "Auto DST"));
   swEte = lv_switch_create(ligne);
   lv_obj_set_size(swEte, uiPx(40), uiPx(22));
   lv_obj_set_style_bg_color(swEte, lv_color_hex(COUL_VERT),

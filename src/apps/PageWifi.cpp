@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include <WiFi.h>
 #include "../App.h"
 #include "../Ui.h"
@@ -43,8 +44,8 @@ void wifiPageCreate(lv_obj_t *contenu) {
   lv_obj_set_style_text_font(labelStatut, uiGabarit().titre, 0);
 
   // --- Détails ---
-  labelSsid   = creerInfo(contenu, "Reseau");
-  labelIp     = creerInfo(contenu, "Adresse IP");
+  labelSsid   = creerInfo(contenu, T("Reseau", "Network"));
+  labelIp     = creerInfo(contenu, T("Adresse IP", "IP address"));
   barreSignal = creerJauge(contenu, "Signal", &labelRssi);
   lv_bar_set_range(barreSignal, -90, -40);
 

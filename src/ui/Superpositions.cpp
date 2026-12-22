@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include <lvgl.h>
 #include "../Display.h"
 #include "../Network.h"
@@ -22,7 +23,7 @@ static void creerEcranMaj() {
 
   // Polices et tailles : posées quand l'écran apparaît (l'écran a pu tourner depuis le démarrage)
   titreMaj = creerTexte(voileMaj, LV_FONT_DEFAULT, 0xFFFFFF);
-  lv_label_set_text(titreMaj, "Mise a jour");
+  lv_label_set_text(titreMaj, T("Mise a jour", "Update"));
 
   // Portrait : anneau façon montre, pourcentage au centre
   arcMaj = lv_arc_create(voileMaj);
@@ -105,15 +106,15 @@ static void majEcranMaj() {
     uint32_t c, cTexte;
     switch (etat) {
       case OTA_EN_COURS:
-        lv_label_set_text(etatMaj, "Ne pas eteindre");
+        lv_label_set_text(etatMaj, T("Ne pas eteindre", "Do not turn off"));
         c = COUL_ACCENT;  cTexte = COUL_TEXTE_2;
         break;
       case OTA_REUSSI:
-        lv_label_set_text(etatMaj, "Redemarrage...");
+        lv_label_set_text(etatMaj, T("Redemarrage...", "Restarting..."));
         c = cTexte = COUL_VERT;
         break;
       default:
-        lv_label_set_text(etatMaj, "Echec");
+        lv_label_set_text(etatMaj, T("Echec", "Failed"));
         c = cTexte = COUL_ROUGE;
         debutEchec = millis();
         break;

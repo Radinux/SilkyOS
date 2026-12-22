@@ -69,7 +69,7 @@ static lv_obj_t *creerLigneApp(lv_obj_t *parent, uint8_t i) {
   creerPastille(btn, i, uiPx(30), uiPx(8), uiGabarit().icone, false);
 
   lv_obj_t *nom = lv_label_create(btn);
-  lv_label_set_text(nom, apps[i].nom);
+  lv_label_set_text(nom, appNom(i));
   lv_obj_set_flex_grow(nom, 1);                  // Pousse le chevron à droite
 
   lv_obj_t *chevron = lv_label_create(btn);
@@ -113,7 +113,7 @@ static lv_obj_t *creerTuileApp(lv_obj_t *parent, uint8_t i) {
   creerPastille(btn, i, uiPx(48), uiPx(14), uiGabarit().iconeGrande, true);
 
   lv_obj_t *nom = lv_label_create(btn);
-  lv_label_set_text(nom, apps[i].nom);
+  lv_label_set_text(nom, appNom(i));
   lv_obj_set_style_text_font(nom, uiGabarit().mini, 0);
   lv_obj_set_style_text_color(nom, lv_color_hex(COUL_TEXTE), 0);
   return btn;
@@ -203,7 +203,7 @@ static void majRoue() {
     }
   }
 
-  if (nomCentre && n > 0) lv_label_set_text_static(nomCentre, apps[appCentre].nom);
+  if (nomCentre && n > 0) lv_label_set_text_static(nomCentre, appNom(appCentre));
 
   // Le focus suit l'app du centre : c'est elle que le clic ouvrira
   if (n > 0 && appCentre != appFocus) {
@@ -291,7 +291,7 @@ static lv_obj_t *creerCaseRoue(lv_obj_t *parent, uint8_t i, bool pay) {
 
   if (!pay) {                                // Paysage : le nom est affiché une seule fois, dessous
     lv_obj_t *nom = lv_label_create(btn);
-    lv_label_set_text(nom, apps[i].nom);
+    lv_label_set_text(nom, appNom(i));
   }
   return btn;
 }

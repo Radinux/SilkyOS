@@ -1,3 +1,4 @@
+#include "Langue.h"
 #include <HTTPClient.h>
 #include <WiFiClientSecure.h>
 #include <ArduinoJson.h>
@@ -305,14 +306,14 @@ void meteoTache() {
 
 // ---------- Codes météo WMO ----------
 const char *meteoDescription(uint8_t c) {
-  if (c == 0)  return "Ciel degage";
-  if (c <= 2)  return "Peu nuageux";
-  if (c == 3)  return "Couvert";
-  if (c <= 48) return "Brouillard";
-  if (c <= 57) return "Bruine";
-  if (c <= 67) return "Pluie";
-  if (c <= 77) return "Neige";
-  if (c <= 82) return "Averses";
-  if (c <= 86) return "Averses de neige";
-  return "Orage";
+  if (c == 0)  return T("Ciel degage", "Clear sky");
+  if (c <= 2)  return T("Peu nuageux", "Partly cloudy");
+  if (c == 3)  return T("Couvert", "Overcast");
+  if (c <= 48) return T("Brouillard", "Fog");
+  if (c <= 57) return T("Bruine", "Drizzle");
+  if (c <= 67) return T("Pluie", "Rain");
+  if (c <= 77) return T("Neige", "Snow");
+  if (c <= 82) return T("Averses", "Showers");
+  if (c <= 86) return T("Averses de neige", "Snow showers");
+  return T("Orage", "Thunderstorm");
 }

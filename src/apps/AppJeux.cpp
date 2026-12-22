@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include "../App.h"
 #include "../Ui.h"
 #include "../Theme.h"
@@ -90,8 +91,8 @@ static lv_obj_t *creerCarteJeu(lv_obj_t *parent, uint8_t i) {
   if (j.record) {
     lv_obj_t *rec = lv_label_create(textes);
     uint16_t r = j.record();
-    if (r) lv_label_set_text_fmt(rec, "Record %u", r);
-    else   lv_label_set_text(rec, "Aucun record");
+    if (r) lv_label_set_text_fmt(rec, T("Record %u", "Best %u"), r);
+    else   lv_label_set_text(rec, T("Aucun record", "No record yet"));
     lv_obj_set_width(rec, lv_pct(100));           // Passe à la ligne plutôt que d'être coupé
     lv_obj_set_style_text_font(rec, uiGabarit().mini, 0);
     lv_obj_set_style_text_color(rec, lv_color_hex(COUL_TEXTE_2), 0);

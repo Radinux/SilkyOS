@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include <Preferences.h>
 #include <math.h>
 #include "../Ui.h"
@@ -78,7 +79,7 @@ static void dessiner() {
 static void majScores() {
   lv_label_set_text_fmt(labelMoi,   "%u", scoreMoi);
   lv_label_set_text_fmt(labelSilky, "%u", scoreSilky);
-  lv_label_set_text_fmt(labelSerie, "Serie %u   Record %u", serie, record);
+  lv_label_set_text_fmt(labelSerie, T("Serie %u   Record %u", "Streak %u   Best %u"), serie, record);
 }
 
 static void message(const char *texte) {
@@ -123,10 +124,10 @@ static void marquer(bool pourMoi) {
     if (scoreMoi > scoreSilky) {
       serie++;
       if (serie > record) { record = serie; sauverRecord(); }
-      snprintf(txt, sizeof(txt), "Gagne %u-%u !\nClic pour rejouer", scoreMoi, scoreSilky);
+      snprintf(txt, sizeof(txt), T("Gagne %u-%u !\nClic pour rejouer", "You win %u-%u!\nClick to replay"), scoreMoi, scoreSilky);
     } else {
       serie = 0;
-      snprintf(txt, sizeof(txt), "Perdu %u-%u\nClic pour rejouer", scoreMoi, scoreSilky);
+      snprintf(txt, sizeof(txt), T("Perdu %u-%u\nClic pour rejouer", "You lose %u-%u\nClick to replay"), scoreMoi, scoreSilky);
     }
     majScores();
     message(txt);
@@ -199,7 +200,7 @@ static void boucle(lv_timer_t *) {
 
   if (lvglPopClic()) {
     switch (etat) {
-      case FIN:     nouvellePartie(); etat = SERVICE; message("Clic pour engager"); break;
+      case FIN:     nouvellePartie(); etat = SERVICE; message(T("Clic pour engager", "Click to serve")); break;
       case SERVICE: engager(); etat = JEU; message(nullptr); break;
       case JEU:
       case POINT:   etat = PAUSE; message("Pause"); break;
@@ -285,7 +286,7 @@ void duelCreate(lv_obj_t *contenu) {
   serie = 0;
   nouvellePartie();
   etat = FIN;
-  message("Toi contre Silky\nPremier a 7\nClic pour jouer");
+  message(T("Toi contre Silky\nPremier a 7\nClic pour jouer", "You vs Silky\nFirst to 7\nClick to play"));
 
   lvglCaptureEncodeur(true);
   timerJeu = lv_timer_create(boucle, 20, nullptr);

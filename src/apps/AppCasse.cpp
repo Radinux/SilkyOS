@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include <Preferences.h>
 #include <math.h>
 #include "../App.h"
@@ -52,7 +53,7 @@ uint16_t casseRecord() {
 // ---------- Affichage ----------
 static void majScore() {
   lv_label_set_text_fmt(labelScore, "Score %u", score);
-  lv_label_set_text_fmt(labelVies, "Vies %u", vies);
+  lv_label_set_text_fmt(labelVies, T("Vies %u", "Lives %u"), vies);
 }
 
 static void message(const char *texte) {
@@ -171,16 +172,16 @@ static void avancer() {
         if (score > record) {
           record = score;
           sauverRecord();
-          message("Nouveau record !\nClic pour rejouer");
+          message(T("Nouveau record !\nClic pour rejouer", "New record!\nClick to replay"));
         } else {
           char t[48];
-          snprintf(t, sizeof(t), "Perdu ! Record %u\nClic pour rejouer", record);
+          snprintf(t, sizeof(t), T("Perdu ! Record %u\nClic pour rejouer", "Game over! Best %u\nClick to replay"), record);
           message(t);
         }
       } else {
         etat = PRET;
         balleSurRaquette();
-        message("Clic pour relancer");
+        message(T("Clic pour relancer", "Click to serve"));
       }
       return;
     }
@@ -192,7 +193,7 @@ static void avancer() {
     etat = PRET;
     balleSurRaquette();
     char t[32];
-    snprintf(t, sizeof(t), "Niveau %u !\nClic pour lancer", niveau);
+    snprintf(t, sizeof(t), T("Niveau %u !\nClic pour lancer", "Level %u!\nClick to launch"), niveau);
     message(t);
     return;
   }
@@ -216,7 +217,7 @@ static void boucle(lv_timer_t *) {
 
   if (lvglPopClic()) {
     switch (etat) {
-      case PERDU: nouvellePartie(); etat = PRET; message("Clic pour lancer"); break;
+      case PERDU: nouvellePartie(); etat = PRET; message(T("Clic pour lancer", "Click to launch")); break;
       case PRET:  lancer(); etat = JEU; message(nullptr); break;
       case JEU:   etat = PAUSE; message("Pause"); break;
       case PAUSE: etat = JEU; message(nullptr); break;
@@ -313,7 +314,7 @@ void casseCreate(lv_obj_t *contenu) {
 
   nouvellePartie();
   etat = PRET;
-  message("Molette : raquette\nClic pour lancer");
+  message(T("Molette : raquette\nClic pour lancer", "Wheel: paddle\nClick to launch"));
 
   lvglCaptureEncodeur(true);
   timerJeu = lv_timer_create(boucle, 20, nullptr);

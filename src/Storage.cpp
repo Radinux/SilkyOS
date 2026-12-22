@@ -5,8 +5,8 @@ static Preferences prefs;
 static const char *NAMESPACE = "ats-os";
 
 // Défauts : compteur, luminosité, sens, WiFi, rotation, thème, fuseau (UTC+0),
-//           veille (1 min), menu (liste), heure d'été (non), AOD (non)
-static const Reglages DEFAUTS = { 0, 200, false, 0, 0, 0, 12, 3, 0, false, false };
+//           veille (1 min), menu (liste), heure d'été (non), AOD (non), langue (français)
+static const Reglages DEFAUTS = { 0, 200, false, 0, 0, 0, 12, 3, 0, false, false, 0 };
 
 Reglages reglages = DEFAUTS;
 
@@ -24,6 +24,7 @@ void storageInit() {
   reglages.launcher     = prefs.getUChar("launch", 2);
   reglages.heureEte     = prefs.getBool("ete", false);
   reglages.aod          = prefs.getBool("aod", false);
+  reglages.langue       = prefs.getUChar("langue", 0);
 
   Serial.println("[OK] Reglages charges");
 }
@@ -40,13 +41,16 @@ void storageSave() {
   prefs.putUChar("launch", reglages.launcher);
   prefs.putBool("ete",     reglages.heureEte);
   prefs.putBool("aod",     reglages.aod);
+  prefs.putUChar("langue", reglages.langue);
 
   Serial.println("[OK] Reglages sauvegardes");
 }
 
 void storageReset() {
   prefs.clear();
+  uint8_t langue = reglages.langue;    // On garde la langue : l'utilisateur doit pouvoir lire la suite
   reglages = DEFAUTS;
+  reglages.langue = langue;
   storageSave();
 
   Serial.println("[OK] Reglages remis a zero");

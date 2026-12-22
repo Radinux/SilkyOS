@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include <string.h>
 #include "../App.h"
 #include "../Ui.h"
@@ -43,7 +44,7 @@ static void majTemps(lv_timer_t *) {
 
 static void majBoutons() {
   if (enMarche) {
-    boutonRondSet(btnGauche, "Tour", COUL_TEXTE_2);
+    boutonRondSet(btnGauche, T("Tour", "Lap"), COUL_TEXTE_2);
     boutonRondSet(btnDroite, LV_SYMBOL_PAUSE, COUL_ATTENTION);
   } else {
     boutonRondSet(btnGauche, LV_SYMBOL_REFRESH, COUL_TEXTE_2);
@@ -63,7 +64,7 @@ static void majTours() {
     lv_obj_set_hidden(ligneTour[i], i >= nbTours);
     if (i >= nbTours) continue;
     uint32_t t = tours[i];
-    lv_label_set_text_fmt(numTourL[i], "Tour %u", numTour - i);
+    lv_label_set_text_fmt(numTourL[i], T("Tour %u", "Lap %u"), numTour - i);
     lv_label_set_text_fmt(tempsTourL[i], "%02lu:%02lu.%02lu",
                           (unsigned long)(t / 60000), (unsigned long)((t / 1000) % 60),
                           (unsigned long)((t / 10) % 100));

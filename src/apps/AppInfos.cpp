@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include <esp_system.h>
 #include <esp_ota_ops.h>   // Partition du firmware en cours
 #include <nvs.h>           // Statistiques de la NVS
@@ -79,7 +80,7 @@ void infosCreate(lv_obj_t *contenu) {
   lv_obj_set_style_text_color(puce, lv_color_hex(COUL_ACCENT), 0);
 
   lv_obj_t *details = lv_label_create(heros);
-  lv_label_set_text_fmt(details, "%d coeurs - %lu MHz",
+  lv_label_set_text_fmt(details, T("%d coeurs - %lu MHz", "%d cores - %lu MHz"),
                         ESP.getChipCores(), (unsigned long)getCpuFrequencyMhz());
   lv_obj_set_width(details, lv_pct(100));                           // Passe à la ligne si besoin
   lv_obj_set_style_text_align(details, LV_TEXT_ALIGN_CENTER, 0);
@@ -96,8 +97,8 @@ void infosCreate(lv_obj_t *contenu) {
   lv_obj_set_style_text_color(memoires, lv_color_hex(COUL_TEXTE_2), 0);
 
   // --- Batterie ---
-  barreBatt    = creerJauge(contenu, "Batterie", &labelBatt);
-  labelTension = creerInfo(contenu, "Tension");
+  barreBatt    = creerJauge(contenu, T("Batterie", "Battery"), &labelBatt);
+  labelTension = creerInfo(contenu, T("Tension", "Voltage"));
 
   // --- Mémoire vive ---
   barreRam   = creerJauge(contenu, "RAM",   &labelRam);
@@ -122,7 +123,7 @@ void infosCreate(lv_obj_t *contenu) {
   lv_obj_set_style_text_font(labelUptime, uiGabarit().titre, 0);
 
   // --- Diagnostic : pourquoi la carte a-t-elle démarré ? ---
-  lv_obj_t *labelReset = creerInfo(contenu, "Dernier reset");
+  lv_obj_t *labelReset = creerInfo(contenu, T("Dernier reset", "Last reset"));
   lv_label_set_text(labelReset, diagRaisonReset());
 
   esp_reset_reason_t r = esp_reset_reason();

@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include <string.h>
 #include "../App.h"
 #include "../Theme.h"
@@ -72,13 +73,13 @@ static void majDecompte(lv_timer_t *) {
   else   lv_label_set_text_fmt(labelDecompte, "%02lu:%02lu", m, sec);
   lv_bar_set_value(barreDecompte, duree ? (int)((uint64_t)r * 1000 / duree) : 0, LV_ANIM_OFF);
 
-  // L'heure à laquelle ça sonnera (en pause, elle avance : "En pause")
+  // L'heure à laquelle ça sonnera (en pause, elle avance : T("En pause", "Paused"))
   struct tm t;
   if (etat == EN_PAUSE) {
-    lv_label_set_text(labelFin, "En pause");
+    lv_label_set_text(labelFin, T("En pause", "Paused"));
   } else if (clockGet(&t)) {
     uint32_t finS = t.tm_hour * 3600UL + t.tm_min * 60UL + t.tm_sec + s;
-    lv_label_set_text_fmt(labelFin, "Sonne a %02lu:%02lu",
+    lv_label_set_text_fmt(labelFin, T("Sonne a %02lu:%02lu", "Rings at %02lu:%02lu"),
                           (unsigned long)((finS / 3600) % 24), (unsigned long)((finS / 60) % 60));
   } else {
     lv_label_set_text(labelFin, "");
@@ -174,7 +175,7 @@ void minuteurFond() {
   if (etat == EN_MARCHE && restant() == 0) {
     etat = ARRETE;
     if (ecranOuvert) majAffichage();
-    uiAlerte("Termine !", "Minuteur");
+    uiAlerte(T("Termine !", "Done!"), T("Minuteur", "Timer"));
   }
 }
 

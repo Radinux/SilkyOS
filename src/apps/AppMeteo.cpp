@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include "../App.h"
 #include "../Bluetooth.h"
 #include "../Clock.h"
@@ -16,7 +17,8 @@
 //  d'écran : une carte vedette, et la liste des villes à côté (paysage)
 //  ou dessous (portrait), qui défile dans son propre cadre.
 // =====================================================================
-static const char *jours[] = { "Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam." };
+static const char *jours[]   = { "Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam." };
+static const char *joursEn[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
 
 static uint8_t villeChoisie = 0;          // Ville en vedette (gardée au retour d'une page détaillée)
 static char    titreDetail[32];           // Nom de la ville ouverte (doit survivre à l'ouverture)
@@ -60,8 +62,8 @@ static uint32_t couleurUv(uint8_t uv) {
 // "il y a 12 min" ou "il y a 3 h"
 static void texteAge(char *dest, size_t taille, uint32_t majMillis) {
   uint32_t min = (millis() - majMillis) / 60000;
-  if (min < 60) snprintf(dest, taille, "il y a %lu min", (unsigned long)min);
-  else          snprintf(dest, taille, "il y a %lu h",   (unsigned long)(min / 60));
+  if (min < 60) snprintf(dest, taille, T("il y a %lu min", "%lu min ago"), (unsigned long)min);
+  else          snprintf(dest, taille, T("il y a %lu h", "%lu h ago"),   (unsigned long)(min / 60));
 }
 
 static lv_obj_t *etiquette(lv_obj_t *parent, const lv_font_t *police, lv_color_t couleur) {
@@ -153,7 +155,7 @@ static void majVedette(Vedette &v, const char *nom, const Meteo *m) {
     lv_label_set_text(v.icone, "");
     lv_label_set_text(v.temp, "--");
     lv_obj_set_style_text_color(v.temp, lv_color_hex(COUL_TEXTE_2), 0);
-    lv_label_set_text(v.desc, netIsConnected() ? "Telechargement..." : "Pas encore de donnees");
+    lv_label_set_text(v.desc, netIsConnected() ? T("Telechargement...", "Downloading...") : T("Pas encore de donnees", "No data yet"));
     lv_label_set_text(v.min, "");
     lv_label_set_text(v.max, "");
     lv_label_set_text(v.pluie, "-");
@@ -205,8 +207,8 @@ static void majDetail(lv_timer_t *) {
   if (ok) {
     char age[24];
     texteAge(age, sizeof(age), m.majMillis);
-    lv_label_set_text_fmt(dSource, "Par %s, %s",
-                          m.source == SOURCE_TELEPHONE ? "le telephone" : "WiFi", age);
+    lv_label_set_text_fmt(dSource, T("Par %s, %s", "From %s, %s"),
+                          m.source == SOURCE_TELEPHONE ? T("le telephone", "phone") : "WiFi", age);
   } else {
     lv_label_set_text(dSource, "");
   }
@@ -246,8 +248,8 @@ static void majDetail(lv_timer_t *) {
   for (uint8_t i = 0; i < NB_PREVIS; i++) {
     lv_obj_set_hidden(pRangee[i], i >= nb);
     if (i >= nb) continue;
-    const char *nom = (i == 0) ? "Auj." : (i == 1) ? "Dem."
-                    : (heure ? jours[(t.tm_wday + 2) % 7] : "J+2");
+    const char *nom = (i == 0) ? T("Auj.", "Today") : (i == 1) ? T("Dem.", "Tmrw")
+                    : (heure ? (langueAnglais() ? joursEn : jours)[(t.tm_wday + 2) % 7] : "J+2");
     lv_label_set_text(pJour[i], nom);
 
     const char *ico;
@@ -345,9 +347,9 @@ static void detailCreate(lv_obj_t *contenu) {
   lv_obj_set_style_pad_row(grille, uiPx(6), 0);
   lv_obj_set_scrollable(grille, false);
 
-  dHum   = creerPastille(grille, 0, 0, ICO_HUMIDITE, COUL_EAU, "Humidite");
-  dPluie = creerPastille(grille, 1, 0, ICO_PLUIE,    0x0A84FF, "Pluie");
-  dVent  = creerPastille(grille, 0, 1, ICO_VENT,     0x40C8E0, "Vent");
+  dHum   = creerPastille(grille, 0, 0, ICO_HUMIDITE, COUL_EAU, T("Humidite", "Humidity"));
+  dPluie = creerPastille(grille, 1, 0, ICO_PLUIE,    0x0A84FF, T("Pluie", "Rain"));
+  dVent  = creerPastille(grille, 0, 1, ICO_VENT,     0x40C8E0, T("Vent", "Wind"));
   dUv    = creerPastille(grille, 1, 1, ICO_SOLEIL,   0x30D158, "UV", &dUvCase, &dUvIco);
 
   dSource = etiquette(droite, uiGabarit().mini, lv_color_hex(COUL_TEXTE_2));
@@ -448,19 +450,19 @@ static void majGrille(lv_timer_t *) {
   if ((int32_t)(millis() - messageJusqua) < 0) return;   // Le message du bouton reste affiché
 
   if (n == 0) {
-    if (wifi)    lv_label_set_text_fmt(labelEtat, "Ajoute des villes sur\nhttp://%s", netGetIP().c_str());
-    else if (bt) lv_label_set_text(labelEtat, "Telephone connecte :\nsynchro en cours...");
-    else         lv_label_set_text(labelEtat, "Ajoute des villes depuis\nl'app Compagnon ou la page web");
+    if (wifi)    lv_label_set_text_fmt(labelEtat, T("Ajoute des villes sur\nhttp://%s", "Add cities at\nhttp://%s"), netGetIP().c_str());
+    else if (bt) lv_label_set_text(labelEtat, T("Telephone connecte :\nsynchro en cours...", "Phone connected:\nsyncing..."));
+    else         lv_label_set_text(labelEtat, T("Ajoute des villes depuis\nl'app Compagnon ou la page web", "Add cities from the\nCompagnon app or web page"));
   } else if (!aucune) {
     char age[24];
     texteAge(age, sizeof(age), plusRecente);
-    lv_label_set_text_fmt(labelEtat, "Mis a jour %s", age);
+    lv_label_set_text_fmt(labelEtat, T("Mis a jour %s", "Updated %s"), age);
   } else if (wifi) {
-    lv_label_set_text(labelEtat, "Telechargement...");
+    lv_label_set_text(labelEtat, T("Telechargement...", "Downloading..."));
   } else if (bt) {
-    lv_label_set_text(labelEtat, "Synchro par le telephone...");
+    lv_label_set_text(labelEtat, T("Synchro par le telephone...", "Syncing via phone..."));
   } else {
-    lv_label_set_text(labelEtat, "En attente du WiFi\nou du telephone");
+    lv_label_set_text(labelEtat, T("En attente du WiFi\nou du telephone", "Waiting for WiFi\nor phone"));
   }
 }
 
@@ -468,10 +470,10 @@ static void actualiserCb(lv_event_t *) {
   messageJusqua = millis() + 3000;
   if (netIsConnected()) {
     meteoDemanderMaj();                           // La tâche réseau s'en chargera
-    lv_label_set_text(labelEtat, "Actualisation...");
+    lv_label_set_text(labelEtat, T("Actualisation...", "Refreshing..."));
   } else {
     // Sans WiFi, c'est l'app Compagnon qui apporte la météo (toutes les 30 min)
-    lv_label_set_text(labelEtat, "Sans WiFi : synchro\npar le telephone");
+    lv_label_set_text(labelEtat, T("Sans WiFi : synchro\npar le telephone", "No WiFi: synced\nby the phone"));
   }
 }
 
@@ -532,9 +534,9 @@ void meteoCreate(lv_obj_t *contenu) {
   bool pay = uiPaysage();
 
   if (nbAffichees == 0) {
-    lv_obj_t *info = creerInfo(contenu, "Aucune ville");
-    lv_label_set_text(info, "Ajoute jusqu'a 6 villes depuis l'app Compagnon, "
-                            "ou sur la page web en WiFi.");
+    lv_obj_t *info = creerInfo(contenu, T("Aucune ville", "No city"));
+    lv_label_set_text(info, T("Ajoute jusqu'a 6 villes depuis l'app Compagnon, ou sur la page web en WiFi.",
+                              "Add up to 6 cities from the Compagnon app, or on the web page over WiFi."));
     lv_obj_set_style_text_font(info, uiGabarit().mini, 0);
     lv_obj_t *rangee = creerRangeeVide(contenu);
     creerBoutonAction(rangee, LV_SYMBOL_REFRESH, COUL_ACCENT, actualiserCb);
@@ -573,7 +575,7 @@ void meteoCreate(lv_obj_t *contenu) {
     for (uint8_t i = 0; i < nbAffichees; i++) creerLigne(liste, i);
 
     // En bas de la liste : actualiser, et l'âge des données
-    lv_obj_t *btnMaj = creerBoutonAction(liste, LV_SYMBOL_REFRESH "  Actualiser", COUL_ACCENT, actualiserCb);
+    lv_obj_t *btnMaj = creerBoutonAction(liste, langueAnglais() ? LV_SYMBOL_REFRESH "  Refresh" : LV_SYMBOL_REFRESH "  Actualiser", COUL_ACCENT, actualiserCb);
     lv_obj_set_flex_grow(btnMaj, 0);
     lv_obj_set_width(btnMaj, lv_pct(100));
     lv_obj_set_style_pad_ver(btnMaj, uiPx(5), 0);

@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include "../App.h"
 #include "../Ui.h"
 #include "../Display.h"
@@ -21,6 +22,11 @@ static const Mode MODES[] = {
   { "Rouge", 0xFF1A00 },     // Garde la vision de nuit
   { "SOS",   0xFFFFFF },     // Clignote en morse : ... --- ...
 };
+
+static const char *modeNom(uint8_t m) {
+  static const char *EN[] = { "White", "Warm", "Red", "SOS" };
+  return langueAnglais() ? EN[m] : MODES[m].nom;
+}
 static const uint8_t NB_MODES = sizeof(MODES) / sizeof(MODES[0]);
 static const uint8_t MODE_SOS = 3;
 
@@ -56,7 +62,7 @@ static void montrerBulle(const char *texte, uint32_t delaiMs) {
 
 static void montrerEtat() {
   char texte[24];
-  snprintf(texte, sizeof(texte), "%s  %d %%", MODES[mode].nom, NIVEAUX[niveau] * 100 / 255);
+  snprintf(texte, sizeof(texte), "%s  %d %%", modeNom(mode), NIVEAUX[niveau] * 100 / 255);
   montrerBulle(texte, 1200);
 }
 
@@ -122,7 +128,7 @@ void lampeCreate(lv_obj_t *) {
   debutEtape = millis();
   appliquerCouleur(true);
   displaySetBrightness(NIVEAUX[niveau]);
-  montrerBulle("Molette : intensite\nClic : mode", 2500);
+  montrerBulle(T("Molette : intensite\nClic : mode", "Wheel: brightness\nClick: mode"), 2500);
 
   lvglCaptureEncodeur(true);                 // Molette et clic sont à nous
   timerLampe = lv_timer_create(boucle, 20, nullptr);

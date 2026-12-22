@@ -17,6 +17,7 @@ struct Reglages {
   uint8_t launcher;      // Style du menu : 0 = liste, 1 = grille, 2 = molette
   bool    heureEte;      // Heure d'été automatique (règles de l'UE)
   bool    aod;           // En veille : horloge atténuée au lieu d'un écran noir
+  uint8_t langue;        // 0 = français, 1 = anglais (voir Langue.h)
 };
 
 extern Reglages reglages;

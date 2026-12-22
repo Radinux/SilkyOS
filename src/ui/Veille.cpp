@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include <lvgl.h>
 #include "../Battery.h"
 #include "../Clock.h"
@@ -36,7 +37,7 @@ static uint32_t  debutFenetre   = 0;
 static uint32_t  meteoAvant     = 0;        // Date de la météo au début de la fenêtre
 
 const char *uiVeilleOptions() {
-  return "Jamais\n15 s\n30 s\n1 min\n2 min\n5 min";
+  return T("Jamais\n15 s\n30 s\n1 min\n2 min\n5 min", "Never\n15 s\n30 s\n1 min\n2 min\n5 min");
 }
 
 bool uiEnVeille() { return enVeille; }
@@ -70,7 +71,9 @@ static void creerAod() {
 
 // Ne redessine que quand la minute change : ~1 rafraîchissement par minute
 static void majAod() {
-  static const char *jours[] = { "Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam." };
+  static const char *joursFr[] = { "Dim.", "Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam." };
+  static const char *joursEn[] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
+  const char **jours = langueAnglais() ? joursEn : joursFr;
   struct tm t;
   int minute = clockGet(&t) ? t.tm_hour * 60 + t.tm_min : -1;
   if (minute == derniereMinuteAod) return;

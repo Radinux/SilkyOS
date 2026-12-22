@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include <esp_ota_ops.h>
 #include "../App.h"
 #include "../Ui.h"
@@ -31,27 +32,27 @@ static void majPage(lv_timer_t *) {
   uint32_t couleur = COUL_TEXTE;
   switch (e) {
     case FOTA_JAMAIS:
-      lv_label_set_text(labelEtat, wifi ? "Pas encore verifie" : "En attente du WiFi");
+      lv_label_set_text(labelEtat, wifi ? T("Pas encore verifie", "Not checked yet") : T("En attente du WiFi", "Waiting for WiFi"));
       couleur = COUL_TEXTE_2;
       break;
     case FOTA_VERIFICATION:
-      lv_label_set_text(labelEtat, "Verification...");
+      lv_label_set_text(labelEtat, T("Verification...", "Checking..."));
       couleur = COUL_TEXTE_2;
       break;
     case FOTA_A_JOUR:
-      lv_label_set_text(labelEtat, LV_SYMBOL_OK "  A jour");
+      lv_label_set_text(labelEtat, langueAnglais() ? LV_SYMBOL_OK "  Up to date" : LV_SYMBOL_OK "  A jour");
       couleur = COUL_VERT;
       break;
     case FOTA_DISPONIBLE:
-      lv_label_set_text_fmt(labelEtat, "Version %s disponible", fotaVersionDistante());
+      lv_label_set_text_fmt(labelEtat, T("Version %s disponible", "Version %s available"), fotaVersionDistante());
       couleur = COUL_ACCENT;
       break;
     case FOTA_BATTERIE:
-      lv_label_set_text_fmt(labelEtat, "Version %s disponible", fotaVersionDistante());
+      lv_label_set_text_fmt(labelEtat, T("Version %s disponible", "Version %s available"), fotaVersionDistante());
       couleur = COUL_ATTENTION;
       break;
     case FOTA_ERREUR:
-      lv_label_set_text(labelEtat, "Serveur injoignable");
+      lv_label_set_text(labelEtat, T("Serveur injoignable", "Server unreachable"));
       couleur = COUL_ROUGE;
       break;
   }
@@ -59,17 +60,17 @@ static void majPage(lv_timer_t *) {
 
   // Le détail : ce qu'il faut faire, ou quand on a vérifié
   if (e == FOTA_BATTERIE) {
-    lv_label_set_text(labelDetail, "Batterie trop faible : branche l'USB pour installer");
+    lv_label_set_text(labelDetail, T("Batterie trop faible : branche l'USB pour installer", "Battery too low: plug in USB to install"));
   } else if (!wifi) {
-    lv_label_set_text(labelDetail, "Active le WiFi (Reglages > WiFi) pour verifier");
+    lv_label_set_text(labelDetail, T("Active le WiFi (Reglages > WiFi) pour verifier", "Turn on WiFi (Settings > Network) to check"));
   } else if (minutes == UINT32_MAX) {
     lv_label_set_text(labelDetail, "");
   } else if (minutes == 0) {
-    lv_label_set_text(labelDetail, "Verifie a l'instant");
+    lv_label_set_text(labelDetail, T("Verifie a l'instant", "Checked just now"));
   } else if (minutes < 60) {
-    lv_label_set_text_fmt(labelDetail, "Verifie il y a %lu min", (unsigned long)minutes);
+    lv_label_set_text_fmt(labelDetail, T("Verifie il y a %lu min", "Checked %lu min ago"), (unsigned long)minutes);
   } else {
-    lv_label_set_text_fmt(labelDetail, "Verifie il y a %lu h", (unsigned long)(minutes / 60));
+    lv_label_set_text_fmt(labelDetail, T("Verifie il y a %lu h", "Checked %lu h ago"), (unsigned long)(minutes / 60));
   }
 
   bool possible = wifi && e != FOTA_VERIFICATION;
@@ -81,7 +82,7 @@ static void verifierCb(lv_event_t *) {
   if (!netIsConnected()) return;
   fotaVerifierMaintenant();        // La tâche réseau s'en charge (et installe si besoin)
   dernierEtat = -1;
-  lv_label_set_text(labelEtat, "Verification...");
+  lv_label_set_text(labelEtat, T("Verification...", "Checking..."));
   lv_obj_set_style_text_color(labelEtat, lv_color_hex(COUL_TEXTE_2), 0);
 }
 
@@ -124,13 +125,13 @@ void majPageCreate(lv_obj_t *contenu) {
   lv_obj_set_size(btnVerifier, lv_pct(100), LV_SIZE_CONTENT);
   themeCarte(btnVerifier);
   labelBouton = lv_label_create(btnVerifier);
-  lv_label_set_text(labelBouton, LV_SYMBOL_REFRESH "  Verifier");
+  lv_label_set_text(labelBouton, langueAnglais() ? LV_SYMBOL_REFRESH "  Check" : LV_SYMBOL_REFRESH "  Verifier");
   lv_obj_center(labelBouton);
   lv_obj_add_event_cb(btnVerifier, verifierCb, LV_EVENT_CLICKED, nullptr);
 
   lv_obj_t *note = lv_label_create(contenu);
-  lv_label_set_text(note, "Une version plus recente s'installe toute seule. "
-                          "Si elle ne demarre pas, SilkyOS revient a celle-ci.");
+  lv_label_set_text(note, T("Une version plus recente s'installe toute seule. Si elle ne demarre pas, SilkyOS revient a celle-ci.",
+                            "A newer version installs by itself. If it fails to start, SilkyOS goes back to this one."));
   lv_obj_set_width(note, lv_pct(100));
   lv_obj_set_style_pad_hor(note, uiPx(4), 0);
   lv_obj_set_style_text_font(note, uiGabarit().mini, 0);

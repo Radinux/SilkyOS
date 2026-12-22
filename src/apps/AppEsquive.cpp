@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Langue.h"
 #include <Preferences.h>
 #include "../Ui.h"
 #include "../Lvgl.h"
@@ -54,7 +55,7 @@ uint16_t esquiveRecord() {
 // ---------- Affichage ----------
 static void majScore() {
   lv_label_set_text_fmt(labelScore, "Score %u", score);
-  lv_label_set_text_fmt(labelRecord, "Record %u", record);
+  lv_label_set_text_fmt(labelRecord, T("Record %u", "Best %u"), record);
 }
 
 static void message(const char *texte) {
@@ -103,9 +104,9 @@ static void perdu() {
     record = score;
     sauverRecord();
     majScore();
-    message("Nouveau record !\nClic pour rejouer");
+    message(T("Nouveau record !\nClic pour rejouer", "New record!\nClick to replay"));
   } else {
-    message("Touche !\nClic pour rejouer");
+    message(T("Touche !\nClic pour rejouer", "Hit!\nClick to replay"));
   }
 }
 
@@ -247,7 +248,7 @@ void esquiveCreate(lv_obj_t *contenu) {
   score = 0;
   majScore();
   etat = PERDU;                          // Attente du premier clic
-  message("Molette : esquive\nClic pour jouer");
+  message(T("Molette : esquive\nClic pour jouer", "Wheel: dodge\nClick to play"));
 
   lvglCaptureEncodeur(true);
   timerJeu = lv_timer_create(boucle, 20, nullptr);

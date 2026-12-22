@@ -199,14 +199,20 @@ void uiOuvrirApp(int8_t index, lv_screen_load_anim_t anim) {
   selection = appActive = index;
 
   lv_obj_t *ecran;
-  lv_obj_t *contenu = uiCreerEcran(apps[index].nom, &ecran);
+  lv_obj_t *contenu = uiCreerEcran(appNom(index), &ecran);
   apps[index].onCreate(contenu);
   uiChargerEcran(ecran, contenu, anim);
 }
 
+// Sous-page ouverte : de quoi la reconstruire (uiRecharger : thème, rotation, langue)
+static const char *pageTitre  = nullptr;
+static void      (*pageCreate)(lv_obj_t *) = nullptr;
+
 void uiOuvrirPage(const char *titre, void (*onCreate)(lv_obj_t *), void (*onExit)()) {
-  dansPage = true;
-  pageExit = onExit;
+  dansPage   = true;
+  pageExit   = onExit;
+  pageTitre  = titre;
+  pageCreate = onCreate;
 
   lv_obj_t *ecran;
   lv_obj_t *contenu = uiCreerEcran(titre, &ecran);
@@ -266,6 +272,16 @@ void uiUpdate() {
     rechargementDemande = false;
     if (appActive < 0)  uiAfficherMenu(LV_SCR_LOAD_ANIM_FADE_IN);
     else if (!dansPage) uiOuvrirApp(appActive, LV_SCR_LOAD_ANIM_FADE_IN);
+    else {                                      // Sous-page : on la refait, sans en sortir
+      void (*exit)() = pageExit;
+      if (exit) exit();
+      dansPage = true;
+      pageExit = exit;
+      lv_obj_t *ecran;
+      lv_obj_t *contenu = uiCreerEcran(pageTitre, &ecran);
+      pageCreate(contenu);
+      uiChargerEcran(ecran, contenu, LV_SCR_LOAD_ANIM_FADE_IN);
+    }
   }
 
   bool retour = lvglPopRetour();

@@ -1,3 +1,4 @@
+#include "Langue.h"
 #include <string.h>
 #include "Theme.h"
 #include "Storage.h"
@@ -139,10 +140,15 @@ void themeFocusCb(lv_group_t *g) {
 }
 
 const char *themeOptions() {
-  static char options[192] = "";      // 11 noms et plus : de la marge
-  if (options[0] == '\0') {            // Construit une seule fois
+  static const char *EN[] = { "Blue", "Orange", "Mint", "Purple", "Pink", "Red", "Yellow",
+                              "Green", "Indigo", "Cyan", "Graphite" };
+  static char   options[192] = "";    // 11 noms et plus : de la marge
+  static int8_t langueOptions = -1;   // Reconstruit quand la langue change
+  if (langueOptions != reglages.langue) {
+    langueOptions = reglages.langue;
+    options[0] = '\0';
     for (uint8_t i = 0; i < NB_PALETTES; i++) {
-      strcat(options, palettes[i].nom);
+      strcat(options, (langueAnglais() && i < 11) ? EN[i] : palettes[i].nom);
       if (i < NB_PALETTES - 1) strcat(options, "\n");
     }
   }
