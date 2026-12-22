@@ -367,6 +367,8 @@ private fun Reglages(auto: Boolean, adresse: String, changerAuto: (Boolean) -> U
             )
         }
         Trait()
+        Notifications()
+        Trait()
         Column(
             Modifier
                 .fillMaxWidth()
@@ -395,6 +397,53 @@ private fun Reglages(auto: Boolean, adresse: String, changerAuto: (Boolean) -> U
             dismissButton = {
                 TextButton(onClick = { confirmer = false }) { Text("Annuler", color = Coul.texte) }
             },
+        )
+    }
+}
+
+/** Notifications du téléphone sur SilkyOS : il faut d'abord l'accès d'Android. */
+@Composable
+private fun Notifications() {
+    val ctx = LocalContext.current
+    var acces by remember { mutableStateOf(EcouteNotifs.accesAccorde(ctx)) }
+    var actif by remember { mutableStateOf(Stockage.notifs(ctx)) }
+    // Retour des réglages d'Android : l'accès a peut-être changé
+    val cycle = androidx.compose.ui.platform.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(cycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev ->
+            if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) acces = EcouteNotifs.accesAccorde(ctx)
+        }
+        cycle.addObserver(obs)
+        onDispose { cycle.removeObserver(obs) }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable {
+                if (!acces) ctx.startActivity(
+                    android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                ) else { actif = !actif; Stockage.definirNotifs(ctx, actif) }
+            }
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Notifications sur SilkyOS", color = Coul.texte, fontSize = 16.sp)
+            Text(
+                if (acces) "Les notifications du téléphone s'affichent sur SilkyOS"
+                else "Touche pour autoriser l'accès aux notifications",
+                color = Coul.texte2, fontSize = 13.sp,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = acces && actif,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedTrackColor = Coul.accent, checkedThumbColor = Color.White,
+                uncheckedTrackColor = Coul.boitier, uncheckedThumbColor = Coul.texte2,
+                uncheckedBorderColor = Coul.trait,
+            ),
         )
     }
 }

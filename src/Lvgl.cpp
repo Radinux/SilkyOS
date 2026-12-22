@@ -146,13 +146,13 @@ static void encoderReadCb(lv_indev_t *indev, lv_indev_data_t *data) {
     evtScroll += diff;
     diff = 0;
   } else if (diff != 0 && !lv_group_get_editing(groupe)) {
-    // Tourner vite saute plusieurs widgets (jusqu'à 4 par cran), comme la molette du menu
+    // Tourner vite saute plusieurs widgets (jusqu'à 3 par cran), comme la molette du menu
     uint32_t maintenant = millis();
     uint32_t dt = maintenant - dernierCranFocus;
     float inst = (dt > 0 && dt < 300) ? 1000.0f * abs(diff) / dt : 0.0f;
     vitesseFocus = (dt >= 300) ? inst : vitesseFocus * 0.5f + inst * 0.5f;
     dernierCranFocus = maintenant;
-    int gain = vitesseFocus > 20 ? 4 : vitesseFocus > 13 ? 3 : vitesseFocus > 7 ? 2 : 1;
+    int gain = vitesseFocus > 25 ? 3 : vitesseFocus > 14 ? 2 : 1;
 
     diff = (diff > 0) ? 1 : -1;               // Un cran à la fois
     bool versBas = (diff > 0);

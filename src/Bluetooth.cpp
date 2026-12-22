@@ -5,6 +5,7 @@
 #include <string>
 #include "Battery.h"
 #include "Bluetooth.h"
+#include "Ui.h"
 #include "Config.h"
 #include "Meteo.h"
 #include "PsramAlloc.h"
@@ -23,7 +24,8 @@
 //     "j":[[min,max,code,pluie],[...],[...]]} Météo d'une ville : codes WMO, 3 jours
 //    {"t":"ville+","ville":"Paris","lat":48.85,"lon":2.35}   Ajoute une ville (6 max)
 //    {"t":"ville-","ville":"Paris"}           Retire une ville
-//    {"t":"ville1","ville":"Paris"}           En fait la ville principale (AOD, 1re carte)
+//    {"t":"notif","app","titre","texte"} : notification du téléphone (bandeau)
+//   {"t":"ville1","ville":"Paris"}           En fait la ville principale (AOD, 1re carte)
 //  Après une modification des villes, SilkyOS renvoie "info" (la liste à jour).
 //
 //  SilkyOS -> téléphone (notifications sur TX) :
@@ -254,6 +256,7 @@ static void traiterLigne(char *ligne) {
   else if (strcmp(type, "ville+")  == 0) traiterVille(doc, '+');
   else if (strcmp(type, "ville-")  == 0) traiterVille(doc, '-');
   else if (strcmp(type, "ville1")  == 0) traiterVille(doc, '1');
+  else if (strcmp(type, "notif")   == 0) uiNotifier(doc["app"] | "", doc["titre"] | "", doc["texte"] | "");
   else Serial.printf("[BT] Message \"%s\" inconnu\n", type);
 }
 

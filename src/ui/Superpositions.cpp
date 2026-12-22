@@ -297,9 +297,82 @@ static void majQuestion() {
   }
 }
 
+// ================= Notifications du téléphone =================
+// Reçues par la tâche Bluetooth : recopiées sous verrou, affichées par la tâche de l'UI
+static portMUX_TYPE verrouNotif = portMUX_INITIALIZER_UNLOCKED;
+static char     nApp[24], nTitre[48], nTexte[160];
+static volatile bool notifRecue = false;
+static lv_obj_t *bandeau = nullptr, *bApp, *bTitre, *bTexte;
+static uint32_t  bandeauJusqua = 0;
+
+void uiNotifier(const char *app, const char *titre, const char *texte) {
+  portENTER_CRITICAL(&verrouNotif);
+  strlcpy(nApp, app, sizeof(nApp));
+  strlcpy(nTitre, titre, sizeof(nTitre));
+  strlcpy(nTexte, texte, sizeof(nTexte));
+  notifRecue = true;
+  portEXIT_CRITICAL(&verrouNotif);
+}
+
+static void creerBandeau() {
+  bandeau = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(bandeau);
+  lv_obj_set_size(bandeau, lv_pct(94), LV_SIZE_CONTENT);
+  lv_obj_align(bandeau, LV_ALIGN_TOP_MID, 0, uiPx(4));
+  lv_obj_set_style_bg_color(bandeau, lv_color_hex(COUL_CARTE_FOCUS), 0);
+  lv_obj_set_style_bg_opa(bandeau, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(bandeau, uiPx(12), 0);
+  lv_obj_set_style_border_side(bandeau, LV_BORDER_SIDE_LEFT, 0);
+  lv_obj_set_style_border_width(bandeau, uiPx(4), 0);
+  lv_obj_set_style_border_color(bandeau, lv_color_hex(COUL_ACCENT), 0);
+  lv_obj_set_style_pad_all(bandeau, uiPx(8), 0);
+  lv_obj_set_style_pad_row(bandeau, uiPx(1), 0);
+  lv_obj_set_style_shadow_width(bandeau, uiPx(16), 0);
+  lv_obj_set_style_shadow_color(bandeau, lv_color_black(), 0);
+  lv_obj_set_style_shadow_opa(bandeau, LV_OPA_70, 0);
+  lv_obj_set_flex_flow(bandeau, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_scrollable(bandeau, false);
+  lv_obj_set_clickable(bandeau, false);
+
+  bApp   = creerTexte(bandeau, uiGabarit().mini,  COUL_ACCENT);
+  bTitre = creerTexte(bandeau, uiGabarit().texte, COUL_TEXTE);
+  bTexte = creerTexte(bandeau, uiGabarit().mini,  COUL_TEXTE_2);
+  lv_obj_t *ls[] = { bApp, bTitre, bTexte };
+  for (lv_obj_t *l : ls) {
+    lv_obj_set_width(l, lv_pct(100));
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+  }
+  lv_obj_set_height(bTitre, lv_font_get_line_height(uiGabarit().texte));
+  lv_obj_set_height(bTexte, lv_font_get_line_height(uiGabarit().mini) * 3);   // 3 lignes au plus
+}
+
+static void majNotif() {
+  if (notifRecue) {
+    portENTER_CRITICAL(&verrouNotif);
+    notifRecue = false;
+    char app[24], titre[48], texte[160];
+    strlcpy(app, nApp, sizeof(app)); strlcpy(titre, nTitre, sizeof(titre)); strlcpy(texte, nTexte, sizeof(texte));
+    portEXIT_CRITICAL(&verrouNotif);
+
+    if (bandeau) lv_obj_delete(bandeau);           // Recréé : suit le thème et la rotation actuels
+    creerBandeau();
+    lv_label_set_text(bApp, app);
+    lv_label_set_text(bTitre, titre[0] ? titre : app);
+    lv_label_set_text(bTexte, texte);
+    lv_obj_set_hidden(bTexte, texte[0] == '\0');
+    lv_obj_move_foreground(bandeau);
+    veilleReveiller();
+    bandeauJusqua = millis() + 6000;
+  }
+  if (bandeau && (int32_t)(millis() - bandeauJusqua) > 0) {
+    lv_obj_delete(bandeau);
+    bandeau = nullptr;
+  }
+}
+
 // ================= API interne =================
 void superpositionsCreer() { creerEcranMaj(); }
-void superpositionsMaj()   { majEcranMaj(); majQuestion(); }
+void superpositionsMaj()   { majEcranMaj(); majQuestion(); majNotif(); }
 
 bool superpositionBloque() {
   uint8_t ota = netOtaEtat();

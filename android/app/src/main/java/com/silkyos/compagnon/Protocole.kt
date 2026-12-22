@@ -79,6 +79,20 @@ object Protocole {
         )
     }
 
+    /** Une notification du téléphone, en texte que SilkyOS sait afficher. */
+    fun notif(appli: String, titre: String, texte: String) = JSONObject()
+        .put("t", "notif")
+        .put("app", nomPourSilky(appli).take(23))
+        .put("titre", sansAccents(titre).take(47))
+        .put("texte", sansAccents(texte).replace(Regex("\\s+"), " ").take(159))
+        .toString()
+
+    private fun sansAccents(s: String) =
+        Normalizer.normalize(s, Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}"), "")
+            .replace(Regex("[^\\x20-\\x7E\\n]"), "")
+            .trim()
+
     /** Les polices de SilkyOS n'ont ni accents ni caractères spéciaux, et un nom fait 31 caractères max. */
     fun nomPourSilky(nom: String): String =
         Normalizer.normalize(nom, Normalizer.Form.NFD)
