@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <NimBLEDevice.h>
+#include <NimBLEHIDDevice.h>
 #include <ArduinoJson.h>
 #include <sys/time.h>
 #include <string>
@@ -58,6 +59,33 @@ static portMUX_TYPE verrouMusique = portMUX_INITIALIZER_UNLOCKED;
 static EtatMusique  musique = {};
 static QueueHandle_t fileCmd = nullptr;                    // Commandes de l'UI, envoyées par la tâche réseau
 
+// Télécommande HID (comme les boutons d'un casque) : une fois SilkyOS associé dans les réglages
+// Bluetooth du téléphone, Android envoie lecture/pause, suivant... au lecteur actif, quel qu'il soit
+static NimBLEHIDDevice      *hid       = nullptr;
+static NimBLECharacteristic *hidEntree = nullptr;
+static volatile bool         hidPret   = false;            // Liaison chiffrée avec un téléphone associé
+
+// Rapport "Consumer Control" : 5 touches, un bit chacune, dans l'ordre de MusiqueCmd
+static const uint8_t CARTE_HID[] = {
+  0x05, 0x0C,        // Usage Page (Consumer)
+  0x09, 0x01,        // Usage (Consumer Control)
+  0xA1, 0x01,        // Collection (Application)
+  0x85, 0x01,        //   Report ID 1
+  0x15, 0x00,        //   Logical Minimum 0
+  0x25, 0x01,        //   Logical Maximum 1
+  0x75, 0x01,        //   Report Size 1
+  0x95, 0x05,        //   Report Count 5
+  0x09, 0xCD,        //   Play/Pause
+  0x09, 0xB5,        //   Scan Next Track
+  0x09, 0xB6,        //   Scan Previous Track
+  0x09, 0xE9,        //   Volume Increment
+  0x09, 0xEA,        //   Volume Decrement
+  0x81, 0x02,        //   Input (Data, Variable, Absolute)
+  0x95, 0x03,        //   Report Count 3 (bourrage jusqu'à l'octet)
+  0x81, 0x01,        //   Input (Constant)
+  0xC0               // End Collection
+};
+
 // ================= Tâche Bluetooth : callbacks courts, jamais de gros travail ici =================
 class CallbacksServeur : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer *, NimBLEConnInfo &info) override {
@@ -65,6 +93,19 @@ class CallbacksServeur : public NimBLEServerCallbacks {
     abonne   = false;
     mtu      = info.getMTU();
     Serial.println("[BT] Telephone connecte");
+
+    // Télécommande : il faut une liaison chiffrée. Téléphone déjà associé : chiffrement
+    // silencieux. Sinon, il propose l'association (une fois par démarrage, pour ne pas harceler)
+    static bool associationProposee = false;
+    if (NimBLEDevice::isBonded(info.getIdAddress()) || !associationProposee) {
+      if (!NimBLEDevice::isBonded(info.getIdAddress())) associationProposee = true;
+      NimBLEDevice::startSecurity(info.getConnHandle());
+    }
+  }
+
+  void onAuthenticationComplete(NimBLEConnInfo &info) override {
+    hidPret = info.isEncrypted();
+    Serial.printf("[BT] Liaison %s\n", hidPret ? "chiffree : telecommande active" : "non chiffree");
   }
 
   void onMTUChange(uint16_t nouveau, NimBLEConnInfo &) override {
@@ -74,6 +115,7 @@ class CallbacksServeur : public NimBLEServerCallbacks {
   void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int raison) override {
     connecte = false;
     abonne   = false;
+    hidPret  = false;
     portENTER_CRITICAL(&verrouMusique);
     musique.present = false;
     portEXIT_CRITICAL(&verrouMusique);
@@ -310,6 +352,9 @@ void btInit() {
 
   NimBLEDevice::init(NOM_BLE);
   NimBLEDevice::setMTU(247);                   // On propose de gros paquets : moins de découpage
+  // Association "simple" (pas d'écran de code à comparer), mémorisée : nécessaire pour le HID
+  NimBLEDevice::setSecurityAuth(true, false, true);
+  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
   NimBLEServer *serveur = NimBLEDevice::createServer();
   serveur->setCallbacks(new CallbacksServeur());
 
@@ -321,12 +366,22 @@ void btInit() {
   caracRx->setCallbacks(new CallbacksRx());
   service->start();
 
+  hid = new NimBLEHIDDevice(serveur);
+  hid->setManufacturer("SilkyOS");
+  hid->setPnp(0x02, 0x16C0, 0x05DF, 0x0100);
+  hid->setHidInfo(0x00, 0x02);                 // Pas de pays, connectable
+  hid->setReportMap((uint8_t *)CARTE_HID, sizeof(CARTE_HID));
+  hidEntree = hid->getInputReport(1);
+  hid->setBatteryLevel(batteryPercent());      // Android l'affiche dans ses réglages Bluetooth
+
   // Le nom et l'identifiant du service (128 bits) ne tiennent pas ensemble dans une annonce
   // (31 octets max) : réponse de scan activée AVANT setName(), pour que le nom parte dedans
   NimBLEAdvertising *annonce = NimBLEDevice::getAdvertising();
   annonce->enableScanResponse(true);
   annonce->setName(NOM_BLE);
   annonce->addServiceUUID(UUID_SERVICE);
+  annonce->addServiceUUID(NimBLEUUID((uint16_t)0x1812));   // HID : le téléphone le propose à l'association
+  annonce->setAppearance(0x0180);                           // Télécommande
   annonce->start();
 
   Serial.printf("[BT] Visible sous le nom \"%s\"\n", NOM_BLE);
@@ -344,7 +399,27 @@ void btTache() {
   static const char *const NOMS_CMD[] = { "lecture", "suivant", "precedent", "vol+", "vol-" };
   MusiqueCmd c;
   while (xQueueReceive(fileCmd, &c, 0) == pdTRUE) {
-    if (connecte && abonne) envoyer(String("{\"t\":\"cmd\",\"c\":\"") + NOMS_CMD[c] + "\"}");
+    // Le volume passe par l'app Compagnon quand elle est là (elle sait aussi régler un Chromecast)
+    bool volume = (c == MUS_VOL_PLUS || c == MUS_VOL_MOINS);
+    if (hidPret && hidEntree && !(volume && connecte && abonne)) {
+      // Comme un bouton de casque : touche enfoncée, puis relâchée
+      uint8_t touche = 1 << c;
+      hidEntree->setValue(&touche, 1);
+      hidEntree->notify();
+      delay(30);
+      touche = 0;
+      hidEntree->setValue(&touche, 1);
+      hidEntree->notify();
+    } else if (connecte && abonne) {
+      // Volume, ou pas encore associé : l'app Compagnon relaie la commande
+      envoyer(String("{\"t\":\"cmd\",\"c\":\"") + NOMS_CMD[c] + "\"}");
+    }
+  }
+
+  static uint32_t derniereBatterie = 0;
+  if (hid && millis() - derniereBatterie > 60000) {
+    derniereBatterie = millis();
+    hid->setBatteryLevel(batteryPercent(), hidPret);
   }
 
   // Connexion longue : on donne régulièrement des nouvelles (batterie, villes)

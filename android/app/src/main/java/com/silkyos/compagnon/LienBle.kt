@@ -142,7 +142,9 @@ class LienBle(private val ctx: Context) {
     suspend fun recevoir(type: String, ms: Long): JSONObject? = withTimeoutOrNull(ms) {
         var trouve: JSONObject? = null
         while (trouve == null) {
-            val o = runCatching { JSONObject(lignes.receive()) }.getOrNull() ?: continue
+            // receive() hors du runCatching : sinon il avale l'annulation du délai et boucle sans fin
+            val ligne = lignes.receive()
+            val o = runCatching { JSONObject(ligne) }.getOrNull() ?: continue
             if (o.optString("t") == type) trouve = o
         }
         trouve
@@ -151,7 +153,10 @@ class LienBle(private val ctx: Context) {
     /** Le prochain message de SilkyOS, quel qu'il soit (null si rien pendant ms). */
     suspend fun prochain(ms: Long): JSONObject? = withTimeoutOrNull(ms) {
         var o: JSONObject? = null
-        while (o == null) o = runCatching { JSONObject(lignes.receive()) }.getOrNull()
+        while (o == null) {
+            val ligne = lignes.receive()                 // Hors du runCatching (annulation du délai)
+            o = runCatching { JSONObject(ligne) }.getOrNull()
+        }
         o
     }
 

@@ -220,14 +220,27 @@ class EcouteNotifs : NotificationListenerService() {
     }
 
     private fun executer(commande: String) {
-        val c = controleur ?: return
-        val t = c.transportControls
+        val c = controleur
+        Log.d(TAG, "executer $commande sur ${c?.packageName} (etat ${c?.playbackState?.state})")
+        if (c == null) return
+        val audio = getSystemService(AudioManager::class.java)
+        // Touches média envoyées par Android, comme celles d'un casque : certaines apps
+        // (MikeTune...) refusent les commandes directes d'une autre app (transportControls)
+        fun touche(code: Int) {
+            audio.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+            audio.dispatchMediaKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, code))
+        }
+        // Volume : celui de l'appareil qui joue (téléphone, ou Chromecast / Spotify Connect)
+        fun volume(sens: Int) {
+            if (c.playbackInfo.playbackType == MediaController.PlaybackInfo.PLAYBACK_TYPE_REMOTE) c.adjustVolume(sens, 0)
+            else audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, sens, 0)
+        }
         when (commande) {
-            "lecture"   -> if (enLecture()) t.pause() else t.play()
-            "suivant"   -> t.skipToNext()
-            "precedent" -> t.skipToPrevious()
-            "vol+"      -> c.adjustVolume(AudioManager.ADJUST_RAISE, 0)
-            "vol-"      -> c.adjustVolume(AudioManager.ADJUST_LOWER, 0)
+            "lecture"   -> touche(android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            "suivant"   -> touche(android.view.KeyEvent.KEYCODE_MEDIA_NEXT)
+            "precedent" -> touche(android.view.KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+            "vol+"      -> volume(AudioManager.ADJUST_RAISE)
+            "vol-"      -> volume(AudioManager.ADJUST_LOWER)
         }
         // Le volume ne déclenche pas toujours de rappel : on renvoie l'état un peu après
         principal.postDelayed({ envoyerEtat() }, 300)
