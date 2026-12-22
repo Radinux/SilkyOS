@@ -8,6 +8,7 @@
 #include "Ui.h"
 #include "Config.h"
 #include "Meteo.h"
+#include "Musique.h"
 #include "PsramAlloc.h"
 
 // =====================================================================================
@@ -24,13 +25,16 @@
 //     "j":[[min,max,code,pluie],[...],[...]]} Météo d'une ville : codes WMO, 3 jours
 //    {"t":"ville+","ville":"Paris","lat":48.85,"lon":2.35}   Ajoute une ville (6 max)
 //    {"t":"ville-","ville":"Paris"}           Retire une ville
-//    {"t":"notif","app","titre","texte"} : notification du téléphone (bandeau)
-//   {"t":"ville1","ville":"Paris"}           En fait la ville principale (AOD, 1re carte)
+//    {"t":"ville1","ville":"Paris"}           En fait la ville principale (AOD, 1re carte)
+//    {"t":"notif","app":"..","titre":"..","texte":".."}      Notification du téléphone (bandeau)
+//    {"t":"musique","present":1,"lecture":1,"vol":60,
+//     "app":"..","titre":"..","artiste":".."}  Musique du téléphone (present 0 : plus rien)
 //  Après une modification des villes, SilkyOS renvoie "info" (la liste à jour).
 //
 //  SilkyOS -> téléphone (notifications sur TX) :
 //    {"t":"info","fw":"0.3","build":3,"bat":87,"chg":0,
 //     "villes":[["Paris",48.85,2.35],...]}    Réponse à "bonjour", puis toutes les 5 min
+//    {"t":"cmd","c":"lecture"}                Télécommande : lecture, suivant, precedent, vol+, vol-
 // =====================================================================================
 
 static const char *UUID_SERVICE = "C376A333-7D4F-4A0B-B71C-5C2C3BE779AD";
@@ -49,6 +53,11 @@ static volatile bool     abonne      = false;              // Le téléphone éc
 static volatile uint16_t mtu         = 23;                 // Taille max d'un paquet (négociée)
 static volatile uint32_t derniereInfo = 0;
 
+// Musique du téléphone : écrite par la tâche réseau, lue par l'UI
+static portMUX_TYPE verrouMusique = portMUX_INITIALIZER_UNLOCKED;
+static EtatMusique  musique = {};
+static QueueHandle_t fileCmd = nullptr;                    // Commandes de l'UI, envoyées par la tâche réseau
+
 // ================= Tâche Bluetooth : callbacks courts, jamais de gros travail ici =================
 class CallbacksServeur : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer *, NimBLEConnInfo &info) override {
@@ -65,6 +74,9 @@ class CallbacksServeur : public NimBLEServerCallbacks {
   void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int raison) override {
     connecte = false;
     abonne   = false;
+    portENTER_CRITICAL(&verrouMusique);
+    musique.present = false;
+    portEXIT_CRITICAL(&verrouMusique);
     Serial.printf("[BT] Telephone deconnecte (%d)\n", raison);
     NimBLEDevice::startAdvertising();          // On redevient visible tout de suite
   }
@@ -241,6 +253,36 @@ static void traiterVille(JsonDocument &doc, char action) {
   envoyerInfo();                               // Le téléphone voit tout de suite la liste à jour
 }
 
+static void traiterMusique(JsonDocument &doc) {
+  EtatMusique m = {};
+  m.present = (doc["present"] | 0) != 0;
+  m.lecture = (doc["lecture"] | 0) != 0;
+  m.vol     = constrain((int)(doc["vol"] | 0), 0, 100);
+  sansAccents(m.app,     doc["app"]     | "", sizeof(m.app));
+  sansAccents(m.titre,   doc["titre"]   | "", sizeof(m.titre));
+  sansAccents(m.artiste, doc["artiste"] | "", sizeof(m.artiste));
+  portENTER_CRITICAL(&verrouMusique);
+  musique = m;
+  portEXIT_CRITICAL(&verrouMusique);
+}
+
+void musiqueEtat(EtatMusique &e) {
+  portENTER_CRITICAL(&verrouMusique);
+  e = musique;
+  portEXIT_CRITICAL(&verrouMusique);
+}
+
+void musiqueCommande(MusiqueCmd c) {
+  if (!fileCmd) return;
+  xQueueSend(fileCmd, &c, 0);
+  // Réponse immédiate à l'écran, le téléphone confirmera
+  portENTER_CRITICAL(&verrouMusique);
+  if (c == MUS_LECTURE)   musique.lecture = !musique.lecture;
+  if (c == MUS_VOL_PLUS)  musique.vol = min(100, musique.vol + 7);
+  if (c == MUS_VOL_MOINS) musique.vol = max(0, musique.vol - 7);
+  portEXIT_CRITICAL(&verrouMusique);
+}
+
 static void traiterLigne(char *ligne) {
   JsonDocument doc(allocPsram());
   DeserializationError err = deserializeJson(doc, (const char *)ligne);
@@ -256,6 +298,7 @@ static void traiterLigne(char *ligne) {
   else if (strcmp(type, "ville+")  == 0) traiterVille(doc, '+');
   else if (strcmp(type, "ville-")  == 0) traiterVille(doc, '-');
   else if (strcmp(type, "ville1")  == 0) traiterVille(doc, '1');
+  else if (strcmp(type, "musique") == 0) traiterMusique(doc);
   else if (strcmp(type, "notif")   == 0) uiNotifier(doc["app"] | "", doc["titre"] | "", doc["texte"] | "");
   else Serial.printf("[BT] Message \"%s\" inconnu\n", type);
 }
@@ -263,6 +306,7 @@ static void traiterLigne(char *ligne) {
 // ================= API =================
 void btInit() {
   fileLignes = xQueueCreate(16, sizeof(char *));
+  fileCmd    = xQueueCreate(8, sizeof(MusiqueCmd));
 
   NimBLEDevice::init(NOM_BLE);
   NimBLEDevice::setMTU(247);                   // On propose de gros paquets : moins de découpage
@@ -295,6 +339,12 @@ void btTache() {
   while (xQueueReceive(fileLignes, &ligne, 0) == pdTRUE) {
     traiterLigne(ligne);
     heap_caps_free(ligne);
+  }
+
+  static const char *const NOMS_CMD[] = { "lecture", "suivant", "precedent", "vol+", "vol-" };
+  MusiqueCmd c;
+  while (xQueueReceive(fileCmd, &c, 0) == pdTRUE) {
+    if (connecte && abonne) envoyer(String("{\"t\":\"cmd\",\"c\":\"") + NOMS_CMD[c] + "\"}");
   }
 
   // Connexion longue : on donne régulièrement des nouvelles (batterie, villes)

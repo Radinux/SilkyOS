@@ -21,6 +21,8 @@ LV_FONT_DECLARE(silky_icones_32);   // Grille du launcher, app Météo (pastille
 #define ICO_RADIO       "\xEE\x80\xBE"   // radio (U+E03E)
 #define ICO_REGLAGES    "\xEE\xA2\xB8"   // settings (U+E8B8)
 #define ICO_LAMPE       "\xEF\x80\x8B"   // flashlight_on (U+F00B)
+#define ICO_NOTIF       "\xEE\x9F\xB4"   // notifications (U+E7F4)
+#define ICO_MUSIQUE     "\xEE\x90\x85"   // music_note (U+E405)
 #define ICO_BLUETOOTH   "\xEE\x86\xA7"   // bluetooth (U+E1A7)
 
 // Météo

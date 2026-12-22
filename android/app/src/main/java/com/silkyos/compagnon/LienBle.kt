@@ -39,9 +39,14 @@ class LienBle(private val ctx: Context) {
     private var rx: BluetoothGattCharacteristic? = null
     private var tailleMorceau = 20
 
+    /** Liaison toujours en place (pour la connexion longue de la musique) */
+    @Volatile var connecte = false
+        private set
+
     private val callback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, statut: Int, etat: Int) {
-            evenements.trySend(Evt.Connexion(etat == BluetoothProfile.STATE_CONNECTED, statut))
+            connecte = etat == BluetoothProfile.STATE_CONNECTED
+            evenements.trySend(Evt.Connexion(connecte, statut))
         }
         override fun onServicesDiscovered(g: BluetoothGatt, statut: Int) {
             evenements.trySend(Evt.Services(statut))
@@ -143,6 +148,13 @@ class LienBle(private val ctx: Context) {
         trouve
     }
 
+    /** Le prochain message de SilkyOS, quel qu'il soit (null si rien pendant ms). */
+    suspend fun prochain(ms: Long): JSONObject? = withTimeoutOrNull(ms) {
+        var o: JSONObject? = null
+        while (o == null) o = runCatching { JSONObject(lignes.receive()) }.getOrNull()
+        o
+    }
+
     /**
      * Se désabonne avant de partir : si une autre app garde la liaison avec SilkyOS
      * (Android la partage entre apps), il ne nous croit plus à l'écoute.
@@ -164,5 +176,6 @@ class LienBle(private val ctx: Context) {
         }
         gatt = null
         rx = null
+        connecte = false
     }
 }

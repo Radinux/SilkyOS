@@ -305,6 +305,8 @@ static volatile bool notifRecue = false;
 static lv_obj_t *bandeau = nullptr, *bApp, *bTitre, *bTexte;
 static uint32_t  bandeauJusqua = 0;
 
+void notifsMemoriser(const char *app, const char *titre, const char *texte);   // AppNotifs.cpp
+
 void uiNotifier(const char *app, const char *titre, const char *texte) {
   portENTER_CRITICAL(&verrouNotif);
   strlcpy(nApp, app, sizeof(nApp));
@@ -363,6 +365,7 @@ static void majNotif() {
     lv_obj_move_foreground(bandeau);
     veilleReveiller();
     bandeauJusqua = millis() + 6000;
+    notifsMemoriser(app, titre, texte);
   }
   if (bandeau && (int32_t)(millis() - bandeauJusqua) > 0) {
     lv_obj_delete(bandeau);

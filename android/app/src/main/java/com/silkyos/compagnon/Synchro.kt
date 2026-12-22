@@ -78,7 +78,8 @@ object Synchro {
             Stockage.enregistrerMeteo(ctx, meteo)
             return "Heure et météo envoyées"
         } finally {
-            runCatching { lien.desabonner() }
+            // La connexion longue de la musique partage la liaison : ne pas la couper en sourdine
+            if (!EcouteNotifs.lienMusique) runCatching { lien.desabonner() }
             lien.fermer()
         }
     }

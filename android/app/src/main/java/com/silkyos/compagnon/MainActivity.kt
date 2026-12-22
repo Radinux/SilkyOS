@@ -428,9 +428,9 @@ private fun Notifications() {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Notifications sur SilkyOS", color = Coul.texte, fontSize = 16.sp)
+            Text("Notifications et musique", color = Coul.texte, fontSize = 16.sp)
             Text(
-                if (acces) "Les notifications du téléphone s'affichent sur SilkyOS"
+                if (acces) "Notifications sur SilkyOS, et télécommande de la musique"
                 else "Touche pour autoriser l'accès aux notifications",
                 color = Coul.texte2, fontSize = 13.sp,
             )

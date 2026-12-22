@@ -79,6 +79,19 @@ object Protocole {
         )
     }
 
+    /** Musique en cours sur le téléphone (null : plus rien). vol de 0 à 100. */
+    fun musique(lecture: Boolean?, app: String = "", titre: String = "", artiste: String = "", vol: Int = 0): String {
+        val o = JSONObject().put("t", "musique")
+        if (lecture == null) return o.put("present", 0).toString()
+        return o.put("present", 1)
+            .put("lecture", if (lecture) 1 else 0)
+            .put("vol", vol)
+            .put("app", nomPourSilky(app).take(23))
+            .put("titre", sansAccents(titre).take(63))
+            .put("artiste", sansAccents(artiste).take(47))
+            .toString()
+    }
+
     /** Une notification du téléphone, en texte que SilkyOS sait afficher. */
     fun notif(appli: String, titre: String, texte: String) = JSONObject()
         .put("t", "notif")
