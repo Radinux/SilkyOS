@@ -13,7 +13,7 @@ void uiOuvrirPage(const char *titre, void (*onCreate)(lv_obj_t *),
                   void (*onExit)());
 void uiRecharger(); // Reconstruit l'écran courant
 void uiAlerte(const char *titre,
-              const char *texte); // Alerte plein écran bloquante
+              const char *texte, bool flash = false);   // flash : tout l'écran clignote (alarme) // Alerte plein écran bloquante
 bool uiPaysage();                 // L'écran est-il plus large que haut ?
 
 // ---------- Gabarit : la place disponible et l'échelle de texte ----------

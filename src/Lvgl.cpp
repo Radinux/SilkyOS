@@ -239,6 +239,8 @@ void lvglSetVeille(bool v) {
 bool lvglPopReveil() { bool e = evtReveil; evtReveil = false; return e; }
 
 // ---------- Capture (jeux) ----------
+bool lvglCaptureActive() { return capture; }
+
 void lvglCaptureEncodeur(bool active) {
   capture = active;
   evtRotation = 0;

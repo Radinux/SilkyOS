@@ -2,6 +2,8 @@
 #include "../Langue.h"
 #include <lvgl.h>
 #include "../Display.h"
+#include "../Fota.h"
+#include "../Lvgl.h"
 #include "../Network.h"
 #include "../Storage.h"
 #include "../Theme.h"
@@ -134,11 +136,20 @@ static lv_obj_t   *titreAlerte   = nullptr;
 static lv_obj_t   *btnOkAlerte   = nullptr;
 static lv_obj_t   *focusAvant    = nullptr;
 static lv_timer_t *timerClignote = nullptr;
+static lv_obj_t   *texteAlerte   = nullptr;
+static bool        flashAlerte   = false;
 
 static void clignoteCb(lv_timer_t *) {
   static bool allume = true;
   allume = !allume;
-  lv_obj_set_style_opa(titreAlerte, allume ? LV_OPA_COVER : LV_OPA_30, 0);
+  if (!flashAlerte) {
+    lv_obj_set_style_opa(titreAlerte, allume ? LV_OPA_COVER : LV_OPA_30, 0);
+    return;
+  }
+  // Alarme : tout l'écran passe à la couleur d'accent, et les textes s'inversent
+  lv_obj_set_style_bg_color(voileAlerte, lv_color_hex(allume ? COUL_FOND : COUL_ACCENT), 0);
+  lv_obj_set_style_text_color(titreAlerte, lv_color_hex(allume ? COUL_ACCENT : COUL_FOND), 0);
+  lv_obj_set_style_text_color(texteAlerte, lv_color_hex(allume ? COUL_TEXTE_2 : COUL_FOND), 0);
 }
 
 static void fermerAlerteCb(lv_event_t *) {
@@ -164,7 +175,7 @@ static lv_obj_t *creerTexteAlerte(lv_obj_t *parent, const lv_font_t *police, uin
   return l;
 }
 
-void uiAlerte(const char *titre, const char *texte) {
+void uiAlerte(const char *titre, const char *texte, bool flash) {
   if (voileAlerte) return;                        // Une seule alerte à la fois
   veilleReveiller();
 
@@ -177,6 +188,8 @@ void uiAlerte(const char *titre, const char *texte) {
   lv_label_set_text(titreAlerte, titre);
 
   lv_obj_t *sousTitre = creerTexteAlerte(voileAlerte, uiGabarit().texte, COUL_TEXTE_2);
+  texteAlerte = sousTitre;
+  flashAlerte = flash;
   lv_label_set_text(sousTitre, texte);
 
   btnOkAlerte = lv_button_create(voileAlerte);    // Ajouté tout seul au groupe
@@ -192,7 +205,7 @@ void uiAlerte(const char *titre, const char *texte) {
   lv_group_focus_obj(btnOkAlerte);
   lv_group_focus_freeze(g, true);
 
-  timerClignote = lv_timer_create(clignoteCb, 500, nullptr);
+  timerClignote = lv_timer_create(clignoteCb, flash ? 350 : 500, nullptr);
 }
 
 // Un nouvel écran vient de vider le groupe de focus (et l'ancien écran va disparaître)
@@ -209,11 +222,86 @@ void superpositionsNouvelEcran() {
   lv_group_focus_freeze(g, true);
 }
 
+// ================= Question : installer la mise à jour ? =================
+// La molette passe d'un bouton à l'autre, le clic choisit. On lit l'encodeur
+// nous-mêmes (capture) : le groupe de focus de l'écran en dessous n'est pas touché.
+static lv_obj_t *voileQuestion = nullptr;
+static lv_obj_t *btnQuestion[2];
+static uint8_t   choixQuestion = 0;               // 0 = Installer, 1 = Plus tard
+static bool      captureAvant  = false;
+static int       buildRepousse = 0;               // "Plus tard" : on ne redemande pas pour ce build
+
+static void dessinerChoix() {
+  for (uint8_t i = 0; i < 2; i++) {
+    bool actif = i == choixQuestion;
+    uint32_t c = i == 0 ? COUL_ACCENT : COUL_TEXTE_2;
+    lv_obj_set_style_bg_color(btnQuestion[i], actif ? lv_color_hex(c) : lv_color_hex(COUL_CARTE), 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(btnQuestion[i], 0),
+                                actif ? lv_color_hex(COUL_FOND) : lv_color_hex(COUL_TEXTE), 0);
+  }
+}
+
+static void fermerQuestion() {
+  lv_obj_delete(voileQuestion);
+  voileQuestion = nullptr;
+  lvglCaptureEncodeur(captureAvant);              // Un jeu en cours retrouve sa molette
+}
+
+static void ouvrirQuestion() {
+  veilleReveiller();
+  captureAvant = lvglCaptureActive();
+  lvglCaptureEncodeur(true);
+  choixQuestion = 0;
+
+  voileQuestion = uiCreerVoile();
+  lv_obj_t *titre = creerTexteAlerte(voileQuestion, uiGabarit().grande, COUL_ACCENT);
+  lv_label_set_text(titre, T("Mise a jour", "Update"));
+  lv_obj_t *texte = creerTexteAlerte(voileQuestion, uiGabarit().texte, COUL_TEXTE);
+  lv_label_set_text_fmt(texte, T("SilkyOS %s est disponible.\nL'installer maintenant ?",
+                                 "SilkyOS %s is available.\nInstall it now?"), fotaVersionDistante());
+
+  const char *noms[2] = { T("Installer", "Install"), T("Plus tard", "Later") };
+  for (uint8_t i = 0; i < 2; i++) {
+    lv_obj_t *b = lv_obj_create(voileQuestion);   // Pas un bouton : il n'entre pas dans le groupe
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, lv_pct(60), LV_SIZE_CONTENT);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_ver(b, uiPx(8), 0);
+    lv_obj_t *l = creerTexte(b, uiGabarit().texte, COUL_TEXTE);
+    lv_label_set_text(l, noms[i]);
+    lv_obj_center(l);
+    btnQuestion[i] = b;
+  }
+  dessinerChoix();
+}
+
+static void majQuestion() {
+  if (!voileQuestion) {
+    if (fotaEtat() == FOTA_DISPONIBLE && fotaBuildDistant() != buildRepousse &&
+        !voileAlerte && netOtaEtat() == OTA_AUCUN) {
+      ouvrirQuestion();
+    }
+    return;
+  }
+
+  int32_t r = lvglPopRotation();
+  if (r != 0) {
+    choixQuestion = r > 0 ? 1 : 0;
+    dessinerChoix();
+  }
+  if (lvglPopClic()) {
+    if (choixQuestion == 0) fotaInstaller();      // L'écran de progression va s'afficher
+    else                    buildRepousse = fotaBuildDistant();
+    fermerQuestion();
+  }
+}
+
 // ================= API interne =================
 void superpositionsCreer() { creerEcranMaj(); }
-void superpositionsMaj()   { majEcranMaj(); }
+void superpositionsMaj()   { majEcranMaj(); majQuestion(); }
 
 bool superpositionBloque() {
   uint8_t ota = netOtaEtat();
-  return voileAlerte || ota == OTA_EN_COURS || ota == OTA_REUSSI;
+  return voileAlerte || voileQuestion || ota == OTA_EN_COURS || ota == OTA_REUSSI;
 }

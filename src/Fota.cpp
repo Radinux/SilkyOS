@@ -17,8 +17,13 @@ static volatile bool     dejaVerifie   = false;
 static volatile FotaEtat etat          = FOTA_JAMAIS;
 static volatile uint32_t derniereVerif = 0;
 static char              versionDistante[12] = "";
+static String            urlDisponible;
+static volatile int      buildDistantVu = 0;
+static volatile bool     installDemandee = false;
 
 void        fotaVerifierMaintenant() { dejaVerifie = false; }
+void        fotaInstaller()          { installDemandee = true; }
+int         fotaBuildDistant()       { return buildDistantVu; }
 FotaEtat    fotaEtat()               { return etat; }
 const char *fotaVersionDistante()    { return versionDistante; }
 uint32_t    fotaDerniereVerif()      { return derniereVerif; }
@@ -92,16 +97,6 @@ static void verifier() {
     return;
   }
 
-  Serial.println("[FOTA] Mise a jour disponible !");
-  etat = FOTA_DISPONIBLE;
-
-  // Sécurité : jamais d'installation sur une batterie faible (une coupure en pleine écriture...)
-  if (!batteryOnUsb() && batteryPercent() < BATTERIE_MIN) {
-    Serial.println("[FOTA] Batterie trop faible, installation reportee");
-    etat = FOTA_BATTERIE;
-    return;
-  }
-
   String url = doc["url"].as<String>();
   if (url.length() == 0) {
     Serial.println("[FOTA] Pas d'URL de firmware dans version.json");
@@ -109,11 +104,31 @@ static void verifier() {
     return;
   }
 
-  installer(url);
+  // On n'installe rien tout seul : l'écran demande d'abord (voir Superpositions)
+  Serial.println("[FOTA] Mise a jour disponible, en attente de l'accord");
+  urlDisponible  = url;
+  buildDistantVu = buildDistant;
+  etat = FOTA_DISPONIBLE;
+}
+
+static void installerSiDemande() {
+  if (!installDemandee) return;
+  installDemandee = false;
+  if (urlDisponible.length() == 0) return;
+
+  // Sécurité : jamais d'installation sur une batterie faible (une coupure en pleine écriture...)
+  if (!batteryOnUsb() && batteryPercent() < BATTERIE_MIN) {
+    Serial.println("[FOTA] Batterie trop faible, installation refusee");
+    etat = FOTA_BATTERIE;
+    return;
+  }
+  installer(urlDisponible);
 }
 
 void fotaTache() {
-  if (!netIsConnected() || dejaVerifie) return;
+  if (!netIsConnected()) return;
+  installerSiDemande();
+  if (dejaVerifie) return;
   dejaVerifie = true;
   verifier();
 }

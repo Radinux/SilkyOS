@@ -73,6 +73,9 @@ static void majPage(lv_timer_t *) {
     lv_label_set_text_fmt(labelDetail, T("Verifie il y a %lu h", "Checked %lu h ago"), (unsigned long)(minutes / 60));
   }
 
+  bool installer = e == FOTA_DISPONIBLE || e == FOTA_BATTERIE;
+  lv_label_set_text(labelBouton, installer ? (langueAnglais() ? LV_SYMBOL_DOWNLOAD "  Install" : LV_SYMBOL_DOWNLOAD "  Installer")
+                                           : (langueAnglais() ? LV_SYMBOL_REFRESH "  Check" : LV_SYMBOL_REFRESH "  Verifier"));
   bool possible = wifi && e != FOTA_VERIFICATION;
   lv_obj_set_state(btnVerifier, LV_STATE_DISABLED, !possible);
   lv_obj_set_style_text_color(labelBouton, lv_color_hex(possible ? COUL_ACCENT : COUL_TEXTE_2), 0);
@@ -80,7 +83,11 @@ static void majPage(lv_timer_t *) {
 
 static void verifierCb(lv_event_t *) {
   if (!netIsConnected()) return;
-  fotaVerifierMaintenant();        // La tâche réseau s'en charge (et installe si besoin)
+  if (fotaEtat() == FOTA_DISPONIBLE || fotaEtat() == FOTA_BATTERIE) {
+    fotaInstaller();               // L'écran de progression prend le relais
+    return;
+  }
+  fotaVerifierMaintenant();        // La tâche réseau s'en charge
   dernierEtat = -1;
   lv_label_set_text(labelEtat, T("Verification...", "Checking..."));
   lv_obj_set_style_text_color(labelEtat, lv_color_hex(COUL_TEXTE_2), 0);
@@ -130,8 +137,8 @@ void majPageCreate(lv_obj_t *contenu) {
   lv_obj_add_event_cb(btnVerifier, verifierCb, LV_EVENT_CLICKED, nullptr);
 
   lv_obj_t *note = lv_label_create(contenu);
-  lv_label_set_text(note, T("Une version plus recente s'installe toute seule. Si elle ne demarre pas, SilkyOS revient a celle-ci.",
-                            "A newer version installs by itself. If it fails to start, SilkyOS goes back to this one."));
+  lv_label_set_text(note, T("Quand une version plus recente est trouvee, Silky demande avant de l'installer. Si elle ne demarre pas, SilkyOS revient a celle-ci.",
+                            "When a newer version is found, Silky asks before installing it. If it fails to start, SilkyOS goes back to this one."));
   lv_obj_set_width(note, lv_pct(100));
   lv_obj_set_style_pad_hor(note, uiPx(4), 0);
   lv_obj_set_style_text_font(note, uiGabarit().mini, 0);

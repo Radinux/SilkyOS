@@ -21,6 +21,7 @@ void     lvglGarderEveille();                 // Repousse la veille, comme si l'
 // Capture de l'encodeur (jeux) : les crans et les clics vont à l'app, plus à LVGL.
 // L'appui moyen (retour) et long (menu) continuent de fonctionner normalement.
 void    lvglCaptureEncodeur(bool active);
+bool    lvglCaptureActive();
 int32_t lvglPopRotation();    // Crans depuis le dernier appel (signés)
 bool    lvglPopClic();        // Vrai une fois après un clic court
 

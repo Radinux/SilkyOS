@@ -113,18 +113,51 @@ static void pageMolette(lv_obj_t *c) {
   creerInter(c, T("Sens inverse", "Reverse direction"), &reglages.sensEncodeur);
 }
 
-// ---------- Langue ----------
+// ---------- Langue : une carte par langue, la langue active cochée ----------
 static void langueCb(lv_event_t *e) {
-  reglages.langue = lv_dropdown_get_selected(lv_event_get_target_obj(e));
+  uint8_t l = (uint8_t)(uintptr_t)lv_event_get_user_data(e);
+  if (l == reglages.langue) return;
+  reglages.langue = l;
   storageSave();
-  focusRetour = 0;
+  focusRetour = l;
   uiRecharger();                   // La page se refait dans la nouvelle langue
 }
 
 static void pageLangue(lv_obj_t *c) {
-  lv_obj_t *dd = creerDropdown(c, T("Langue", "Language"), "Francais\nEnglish", langueCb);
-  dropdownSetValeur(dd, reglages.langue);
-  if (focusRetour == 0) lv_group_focus_obj(dd);
+  static const char *noms[]   = { "Francais", "English" };
+  static const char *drapeau[] = { "FR", "EN" };
+  for (uint8_t i = 0; i < 2; i++) {
+    bool active = i == reglages.langue;
+    lv_obj_t *btn = lv_button_create(c);
+    lv_obj_set_size(btn, lv_pct(100), LV_SIZE_CONTENT);
+    themeCarte(btn);
+    lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_column(btn, uiPx(8), 0);
+
+    lv_obj_t *code = lv_label_create(btn);         // Petite pastille "FR" / "EN"
+    lv_label_set_text(code, drapeau[i]);
+    lv_obj_set_style_text_font(code, uiGabarit().mini, 0);
+    lv_obj_set_style_text_color(code, lv_color_hex(active ? COUL_FOND : COUL_TEXTE_2), 0);
+    lv_obj_set_style_bg_color(code, lv_color_hex(active ? COUL_ACCENT : COUL_CARTE_FOCUS), 0);
+    lv_obj_set_style_bg_opa(code, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(code, uiPx(6), 0);
+    lv_obj_set_style_pad_hor(code, uiPx(5), 0);
+    lv_obj_set_style_pad_ver(code, uiPx(3), 0);
+
+    lv_obj_t *nom = lv_label_create(btn);
+    lv_label_set_text(nom, noms[i]);
+    lv_obj_set_style_text_font(nom, uiGabarit().titre, 0);
+    lv_obj_set_flex_grow(nom, 1);
+
+    if (active) {
+      lv_obj_t *ok = lv_label_create(btn);
+      lv_label_set_text(ok, LV_SYMBOL_OK);
+      lv_obj_set_style_text_color(ok, lv_color_hex(COUL_ACCENT), 0);
+    }
+    lv_obj_add_event_cb(btn, langueCb, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
+    if (focusRetour == i || (focusRetour < 0 && active)) lv_group_focus_obj(btn);
+  }
   focusRetour = -1;
 }
 

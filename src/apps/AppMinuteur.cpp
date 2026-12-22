@@ -175,7 +175,7 @@ void minuteurFond() {
   if (etat == EN_MARCHE && restant() == 0) {
     etat = ARRETE;
     if (ecranOuvert) majAffichage();
-    uiAlerte(T("Termine !", "Done!"), T("Minuteur", "Timer"));
+    uiAlerte(T("Termine !", "Done!"), T("Minuteur", "Timer"), true);
   }
 }
 
