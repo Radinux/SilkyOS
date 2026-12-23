@@ -17,6 +17,7 @@ void        fotaTache();               // Appelée en boucle par la tâche rése
 // ---------- Pour la page "Mise a jour" (n'importe quelle tâche) ----------
 void        fotaVerifierMaintenant();  // Nouvelle vérification (sans rien installer)
 void        fotaInstaller();           // L'utilisateur accepte : téléchargement et installation
+bool        fotaInstallationDemandee();
 int         fotaBuildDistant();        // Build vu sur le serveur (0 = aucun)
 FotaEtat    fotaEtat();
 const char *fotaVersionDistante();     // "0.6" : dernière version vue sur le serveur ("" si aucune)

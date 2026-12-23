@@ -5,7 +5,7 @@
 // Le protocole (lignes JSON) est décrit en tête de Bluetooth.cpp et dans android/README.md.
 
 void btInit();          // Démarre le Bluetooth et le rend visible
-void btTache();         // Appelée par la tâche réseau : traite les messages reçus
+void btTache();         // Appelée en boucle par sa propre tâche : traite les messages reçus
 bool btConnecte();      // L'app Compagnon est-elle connectée (et à l'écoute) ?
 
 // Association sécurisée : seuls les téléphones associés se connectent. Pour en associer un

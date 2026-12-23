@@ -172,7 +172,8 @@ static void entrerVeille() {
   setCpuFrequencyMhz(CPU_VEILLE);           // Moins vite = beaucoup moins de courant
 
   // Le WiFi est le plus gros consommateur : on le coupe pendant la veille
-  if (reglages.modeWifi != ATS_WIFI_OFF) {
+  // (en Auto, il est déjà éteint presque tout le temps : on le laisse faire)
+  if (reglages.modeWifi != ATS_WIFI_OFF && reglages.modeWifi != ATS_WIFI_AUTO) {
     netApply(ATS_WIFI_OFF);
     wifiCoupe     = true;
     fenetreActive = false;

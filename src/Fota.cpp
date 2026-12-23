@@ -22,7 +22,8 @@ static volatile int      buildDistantVu = 0;
 static volatile bool     installDemandee = false;
 
 void        fotaVerifierMaintenant() { dejaVerifie = false; }
-void        fotaInstaller()          { installDemandee = true; }
+void        fotaInstaller()          { installDemandee = true; netReveiller(); }   // Mode Auto : WiFi
+bool        fotaInstallationDemandee() { return installDemandee; }
 int         fotaBuildDistant()       { return buildDistantVu; }
 FotaEtat    fotaEtat()               { return etat; }
 const char *fotaVersionDistante()    { return versionDistante; }

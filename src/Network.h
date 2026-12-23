@@ -3,11 +3,14 @@
 
 #include <Arduino.h>
 
-enum ModeWifi { ATS_WIFI_OFF = 0, ATS_WIFI_AP = 1, ATS_WIFI_STA = 2 };
+// Auto : WiFi éteint, allumé seulement pour les mises à jour (au démarrage, toutes les 6 h,
+// ou à la demande) ; l'heure et la météo viennent du téléphone, en Bluetooth
+enum ModeWifi { ATS_WIFI_OFF = 0, ATS_WIFI_AP = 1, ATS_WIFI_STA = 2, ATS_WIFI_AUTO = 3 };
 
 void        netInit();                  // Crée la tâche réseau (cœur 0) + applique le mode sauvegardé
 void        netApply(uint8_t mode);     // DEMANDE un changement de mode : ne bloque jamais
 bool        netIsConnected();
+void        netReveiller();             // Mode Auto : allume le WiFi le temps d'une vérification
 String      netGetIP();
 String      netGetSSID();
 const char *netGetStatusText();

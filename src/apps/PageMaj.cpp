@@ -61,7 +61,9 @@ static void majPage(lv_timer_t *) {
   // Le détail : ce qu'il faut faire, ou quand on a vérifié
   if (e == FOTA_BATTERIE) {
     lv_label_set_text(labelDetail, T("Batterie trop faible : branche l'USB pour installer", "Battery too low: plug in USB to install"));
-  } else if (!wifi) {
+  } else if (!wifi && reglages.modeWifi == ATS_WIFI_AUTO && minutes == UINT32_MAX) {
+    lv_label_set_text(labelDetail, T("Le WiFi s'allume juste le temps de vérifier", "WiFi turns on just to check"));
+  } else if (!wifi && reglages.modeWifi != ATS_WIFI_AUTO) {
     lv_label_set_text(labelDetail, T("Active le WiFi (Réglages > WiFi) pour vérifier", "Turn on WiFi (Settings > Network) to check"));
   } else if (minutes == UINT32_MAX) {
     lv_label_set_text(labelDetail, "");
@@ -76,13 +78,14 @@ static void majPage(lv_timer_t *) {
   bool installer = e == FOTA_DISPONIBLE || e == FOTA_BATTERIE;
   lv_label_set_text(labelBouton, installer ? (langueAnglais() ? LV_SYMBOL_DOWNLOAD "  Install" : LV_SYMBOL_DOWNLOAD "  Installer")
                                            : (langueAnglais() ? LV_SYMBOL_REFRESH "  Check" : LV_SYMBOL_REFRESH "  Vérifier"));
-  bool possible = wifi && e != FOTA_VERIFICATION;
+  bool possible = (wifi || reglages.modeWifi == ATS_WIFI_AUTO) && e != FOTA_VERIFICATION;
   lv_obj_set_state(btnVerifier, LV_STATE_DISABLED, !possible);
   lv_obj_set_style_text_color(labelBouton, lv_color_hex(possible ? COUL_ACCENT : COUL_TEXTE_2), 0);
 }
 
 static void verifierCb(lv_event_t *) {
-  if (!netIsConnected()) return;
+  if (!netIsConnected() && reglages.modeWifi != ATS_WIFI_AUTO) return;
+  netReveiller();                  // Mode Auto : le WiFi s'allume le temps de vérifier
   if (fotaEtat() == FOTA_DISPONIBLE || fotaEtat() == FOTA_BATTERIE) {
     fotaInstaller();               // L'écran de progression prend le relais
     return;

@@ -28,6 +28,16 @@ static bool    serveurActif = false;
 static bool    serveurPret  = false;
 static uint8_t modeActuel   = 255;
 
+// Mode Auto : le WiFi ne s'allume que pour le FOTA
+static const uint32_t AUTO_PREMIER  = 30000;              // Après le démarrage
+static const uint32_t AUTO_PERIODE  = 6UL * 3600 * 1000;  // Puis toutes les 6 h
+static const uint32_t AUTO_REESSAI  = 30UL * 60 * 1000;   // Box injoignable : on réessaie plus tard
+static const uint32_t AUTO_MIN      = 15000;              // Le temps de recaler l'heure (NTP)
+static const uint32_t AUTO_MAX      = 120000;             // Jamais plus de 2 min allumé pour rien
+static bool     autoAllume   = false;
+static uint32_t autoProchain = 0, autoDebut = 0;
+static volatile bool reveilDemande = false;
+
 // File de demandes de mode (UI → tâche réseau)
 static QueueHandle_t fileModes = nullptr;
 
@@ -73,6 +83,15 @@ static void appliquerMode(uint8_t mode) {
   arreterServices();
 
   switch (mode) {
+    case ATS_WIFI_AUTO:
+      WiFi.disconnect(true);
+      WiFi.mode(WIFI_MODE_NULL);
+      etat = ETAT_OFF;
+      autoAllume = false;
+      autoProchain = millis() + AUTO_PREMIER;
+      Serial.println("[WiFi] Auto : allume seulement pour les mises a jour");
+      break;
+
     case ATS_WIFI_OFF:
       WiFi.disconnect(true);
       WiFi.mode(WIFI_MODE_NULL);
@@ -114,6 +133,46 @@ static void appliquerMode(uint8_t mode) {
   }
 }
 
+static void eteindreAuto(uint32_t dans) {
+  WiFi.disconnect(true);
+  WiFi.mode(WIFI_MODE_NULL);
+  etat = ETAT_OFF;
+  autoAllume = false;
+  autoProchain = millis() + dans;
+}
+
+static void gererAuto() {
+  uint32_t t = millis();
+  if (!autoAllume) {
+    if (!reveilDemande && (int32_t)(t - autoProchain) < 0) return;
+    reveilDemande = false;
+    etat = ETAT_CONNEXION;
+    WiFi.mode(WIFI_STA);
+    wm.setEnableConfigPortal(false);
+    wm.setConnectTimeout(10);
+    if (!wm.autoConnect()) {
+      Serial.println("[WiFi] Auto : box injoignable");
+      eteindreAuto(AUTO_REESSAI);
+      return;
+    }
+    WiFi.setTxPower(WIFI_POWER_11dBm);
+    clockDemarrerSynchro();
+    fotaVerifierMaintenant();
+    etat = ETAT_CONNECTE;
+    autoAllume = true;
+    autoDebut = t;
+    Serial.println("[WiFi] Auto : allume pour la mise a jour");
+    return;
+  }
+  if (reveilDemande) { reveilDemande = false; autoDebut = t; }   // Encore besoin : on prolonge
+  FotaEtat f = fotaEtat();
+  bool fini = f != FOTA_JAMAIS && f != FOTA_VERIFICATION && !fotaInstallationDemandee();
+  if ((fini && t - autoDebut > AUTO_MIN) || t - autoDebut > AUTO_MAX || !netIsConnected()) {
+    Serial.println("[WiFi] Auto : eteint");
+    eteindreAuto(AUTO_PERIODE);
+  }
+}
+
 static void tacheReseau(void *) {
   for (;;) {
     uint8_t mode;
@@ -121,11 +180,12 @@ static void tacheReseau(void *) {
     if (xQueueReceive(fileModes, &mode, pdMS_TO_TICKS(10)) == pdTRUE) {
       appliquerMode(mode);
     }
+    if (modeActuel == ATS_WIFI_AUTO) gererAuto();
     if (portailActif) wm.process();
     if (serveurActif) { serveur.handleClient(); ElegantOTA.loop(); }
-    if (etat == ETAT_CONNECTE) meteoTache();      // Télécharge la météo quand c'est l'heure
+    // Météo : en mode Auto, c'est le téléphone qui l'envoie
+    if (etat == ETAT_CONNECTE && modeActuel != ATS_WIFI_AUTO) meteoTache();
     if (etat == ETAT_CONNECTE) fotaTache();       // Vérifie s'il existe un firmware plus récent
-    btTache();                                     // Messages Bluetooth, même WiFi coupé
 
     // Diagnostic : plus petite marge de pile jamais atteinte par cette tâche
     // (sous ESP-IDF, uxTaskGetStackHighWaterMark renvoie directement des octets)
@@ -138,8 +198,18 @@ static void tacheReseau(void *) {
   }
 }
 
+// Bluetooth : sa propre tâche, pour ne jamais attendre le WiFi (connexion à la box : jusqu'à 10 s)
+static void tacheBluetooth(void *) {
+  for (;;) {
+    btTache();
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+
 // ---------- API (appelée depuis l'interface) ----------
 void netInit() {
+  if (xTaskCreatePinnedToCore(tacheBluetooth, "bluetooth", 12288, nullptr, 1, nullptr, 0) != pdPASS)
+    Serial.println("[KO] Tache Bluetooth non creee !");
   fileModes = xQueueCreate(1, sizeof(uint8_t));
 
   BaseType_t ok = xTaskCreatePinnedToCore(
@@ -159,6 +229,8 @@ void netApply(uint8_t mode) {
   // File de taille 1 : une nouvelle demande remplace celle pas encore traitée
   if (fileModes) xQueueOverwrite(fileModes, &mode);
 }
+
+void netReveiller() { reveilDemande = true; }
 
 bool netIsConnected() {
   return WiFi.status() == WL_CONNECTED;

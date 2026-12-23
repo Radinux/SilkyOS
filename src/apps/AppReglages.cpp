@@ -105,7 +105,7 @@ static void wifiCb(lv_event_t *e) {
 }
 
 static void pageConnexion(lv_obj_t *c) {
-  dropdownSetValeur(creerDropdown(c, "WiFi", T("OFF\nAP\nBox", "OFF\nAP\nRouter"), wifiCb),
+  dropdownSetValeur(creerDropdown(c, "WiFi", T("OFF\nAP\nBox\nAuto", "OFF\nAP\nRouter\nAuto"), wifiCb),
                     reglages.modeWifi);
   wifiPageCreate(c);
 }
@@ -200,9 +200,9 @@ static void categorieCb(lv_event_t *e) {
 
 // Résumé affiché à droite de certaines catégories
 static const char *resume(uint8_t i) {
-  static const char *wifi[] = { "OFF", "AP", "Box" };
+  static const char *wifi[] = { "OFF", "AP", "Box", "Auto" };
   switch (i) {
-    case 2: return reglages.modeWifi < 3 ? wifi[reglages.modeWifi] : "";
+    case 2: return reglages.modeWifi < 4 ? wifi[reglages.modeWifi] : "";
     case 5: return langueAnglais() ? "EN" : "FR";
     default: return "";
   }

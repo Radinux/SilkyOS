@@ -17,6 +17,11 @@ void storageInit() {
   reglages.luminosite   = prefs.getUChar("lumi", 200);
   reglages.sensEncodeur = prefs.getBool("sens", false);
   reglages.modeWifi     = prefs.getUChar("wifi", 0);
+  // 0.18 : "Box" (WiFi tout le temps) passe une fois en "Auto" : le téléphone donne l'heure et la météo
+  if (!prefs.getBool("wifiAuto", false)) {
+    if (reglages.modeWifi == 2) { reglages.modeWifi = 3; prefs.putUChar("wifi", 3); }
+    prefs.putBool("wifiAuto", true);
+  }
   reglages.rotation     = prefs.getUChar("rot", 0);
   reglages.theme        = prefs.getUChar("theme", 0);
   reglages.fuseau       = prefs.getUChar("tz", 12);
