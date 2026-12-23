@@ -248,6 +248,11 @@ void uiRecharger() {
   rechargementDemande = true;                   // Traité dans uiUpdate(), hors de tout callback
 }
 
+static bool fermetureDemandee = false;
+void uiFermerPage() {
+  fermetureDemandee = true;                     // Comme un appui moyen, au prochain uiUpdate()
+}
+
 // ================= API =================
 void uiInit() {
   barresCreer();
@@ -290,7 +295,8 @@ void uiUpdate() {
     }
   }
 
-  bool retour = lvglPopRetour();
+  bool retour = lvglPopRetour() || (fermetureDemandee && dansPage);
+  fermetureDemandee = false;
   bool menu   = lvglPopMenu();
   if (appActive < 0) return;                    // Déjà dans le launcher
 

@@ -28,3 +28,10 @@ chiffres 96 "0123456789:-°"
 chiffres 64 " 0123456789:.,-+%°"
 chiffres 52 " 0123456789:.,-+%°"
 chiffres 40 " 0123456789:.,-+%°"
+
+# Icônes (Material Symbols Rounded, plein, licence Apache 2.0) : une par code de src/Icones.h
+ICONES=0xefd6,0xe425,0xea5b,0xea28,0xf172,0xe03e,0xe8b8,0xe81a,0xf15c,0xe818,0xf176,0xe2cd,0xebdb,0xe3ea,0xe798,0xefd8,0xf00b,0xe1a7,0xe155,0xf388,0xeba5,0xea32,0xe7f4,0xe405,0xf685,0xe531,0xe838,0xe896,0xf04e
+for t in 20 32; do
+  npx -y lv_font_conv --font MSR_plein.ttf -r "$ICONES" --size $t --bpp 4 --format lvgl --lv-include lvgl.h \
+    --lv-font-name "silky_icones_$t" --no-compress -o "../src/fonts/silky_icones_$t.c"
+done

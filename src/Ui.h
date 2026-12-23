@@ -12,6 +12,7 @@ void uiUpdate();
 void uiOuvrirPage(const char *titre, void (*onCreate)(lv_obj_t *),
                   void (*onExit)());
 void uiRecharger(); // Reconstruit l'écran courant
+void uiFermerPage(); // Revient de la sous-page à son app (traité hors de tout callback)
 void uiAlerte(const char *titre,
               const char *texte, bool flash = false);   // flash : tout l'écran clignote (alarme) // Alerte plein écran bloquante
 // Notification du téléphone : rangée dans l'app Notifs. Appelable depuis n'importe quelle tâche

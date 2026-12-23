@@ -17,6 +17,11 @@ LV_FONT_DECLARE(silky_icones_32);   // Grille du launcher, app Météo (pastille
 #define ICO_BRIQUES     "\xEF\x8E\x88"   // brick (U+F388) : casse-briques
 #define ICO_FUSEE       "\xEE\xAE\xA5"   // rocket (U+EBA5) : Esquive
 #define ICO_RAQUETTE    "\xEE\xA8\xB2"   // sports_tennis (U+EA32) : Duel
+#define ICO_EXPLOSION   "\xEF\x9A\x85"   // explosion (U+F685) : Tanks
+#define ICO_VOITURE     "\xEE\x94\xB1"   // directions_car (U+E531) : Rallye
+#define ICO_ETOILE      "\xEE\xA0\xB8"   // star (U+E838) : favori (Radio)
+#define ICO_LISTE       "\xEE\xA2\x96"   // list (U+E896) : stations (Radio)
+#define ICO_RADAR       "\xEF\x81\x8E"   // radar (U+F04E) : scan (Radio)
 #define ICO_METEO       "\xEF\x85\xB2"   // partly_cloudy_day (U+F172)
 #define ICO_RADIO       "\xEE\x80\xBE"   // radio (U+E03E)
 #define ICO_REGLAGES    "\xEE\xA2\xB8"   // settings (U+E8B8)

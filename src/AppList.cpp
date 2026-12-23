@@ -31,7 +31,7 @@ const App apps[] = {
   { "Musique",   "Music",     ICO_MUSIQUE,   0xBF5AF2, musiqueCreate,  musiqueExit,  nullptr      },
   { "Chrono",    "Stopwatch", ICO_CHRONO,    0x30D158, chronoCreate,   chronoExit,   nullptr      },
   { "Minuteur",  "Timer",     ICO_MINUTEUR,  0xFF375F, minuteurCreate, minuteurExit, minuteurFond },
-  //{ "Radio",     "Radio",     ICO_RADIO,     0xBF5AF2, radioCreate,    radioExit,    nullptr      },
+  { "Radio",     "Radio",     ICO_RADIO,     0x63E6BE, radioCreate,    radioExit,    nullptr      },
   { "Lampe",     "Torch",     ICO_LAMPE,     0xFFB340, lampeCreate,    lampeExit,    nullptr      },
   { "Jeux",      "Games",     ICO_JEU,       0xFFD60A, jeuxCreate,     jeuxExit,     nullptr      },
   { "Réglages",  "Settings",  ICO_REGLAGES,  0xFF9800, reglagesCreate, reglagesExit, nullptr      },

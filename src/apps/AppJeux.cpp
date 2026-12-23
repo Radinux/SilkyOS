@@ -22,6 +22,12 @@ uint16_t esquiveRecord();
 void     duelCreate(lv_obj_t *contenu);
 void     duelExit();
 uint16_t duelRecord();
+void     tanksCreate(lv_obj_t *contenu);
+void     tanksExit();
+uint16_t tanksRecord();
+void     rallyeCreate(lv_obj_t *contenu);
+void     rallyeExit();
+uint16_t rallyeRecord();
 
 struct Jeu {
   const char *nom;
@@ -37,6 +43,8 @@ static const Jeu jeux[] = {
   { "Briques",       ICO_BRIQUES, 0xFF9F0A, casseCreate, casseExit, casseRecord },
   { "Esquive",       ICO_FUSEE,   0x64D2FF, esquiveCreate, esquiveExit, esquiveRecord },
   { "Duel",          ICO_RAQUETTE, 0xBF5AF2, duelCreate, duelExit, duelRecord },
+  { "Tanks",         ICO_EXPLOSION, 0xFFD60A, tanksCreate, tanksExit, tanksRecord },
+  { "Rallye",        ICO_VOITURE,  0xFF375F, rallyeCreate, rallyeExit, rallyeRecord },
 };
 static const uint8_t NB_JEUX = sizeof(jeux) / sizeof(jeux[0]);
 
