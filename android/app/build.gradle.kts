@@ -1,3 +1,12 @@
+import java.util.Properties
+
+// Clé de publication : hors du dépôt, dans ~/.config/silkyos/signing.properties (à sauvegarder !).
+// Absente : la version release est signée avec la clé de debug.
+val signature = Properties().apply {
+    val f = file("${System.getProperty("user.home")}/.config/silkyos/signing.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -13,16 +22,24 @@ android {
         applicationId = "com.silkyos.compagnon"
         minSdk = 33          // Android 13 : API Bluetooth modernes (écritures GATT sans état partagé)
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 16     // Suit le build de SilkyOS
+        versionName = "0.16"
+    }
+
+    signingConfigs {
+        if (signature.containsKey("storeFile")) create("publication") {
+            storeFile = file(signature.getProperty("storeFile"))
+            storePassword = signature.getProperty("storePassword")
+            keyAlias = signature.getProperty("keyAlias")
+            keyPassword = signature.getProperty("keyPassword")
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
-            // Signée avec la clé de debug : suffisant pour une installation perso
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("publication") ?: signingConfigs.getByName("debug")
         }
     }
 

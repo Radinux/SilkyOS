@@ -6,6 +6,10 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -38,7 +42,8 @@ import kotlinx.coroutines.sync.withLock
 class EcouteNotifs : NotificationListenerService() {
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val gatt = Mutex()                        // Une seule suite d'opérations Bluetooth à la fois
-    private val attente = ArrayDeque<String>()        // Arrivées pendant une connexion : même envoi
+    private val attente = ArrayDeque<List<String>>()  // Arrivées pendant une connexion : même envoi
+                                                      // (chaque notif : les lignes de son icône, puis elle)
     private var derniere = ""                         // Anti-doublon (une appli republie souvent)
 
     private val principal = Handler(Looper.getMainLooper())
@@ -70,11 +75,48 @@ class EcouteNotifs : NotificationListenerService() {
         if (cle == derniere) return
         derniere = cle
 
+        val icone = runCatching { iconeRgb565(sbn.packageName) }.onFailure { Log.w(TAG, "icone", it) }.getOrNull()
+        val lignes = (icone?.let { Protocole.icone(appli, it) } ?: emptyList()) + Protocole.notif(appli, titre, texte)
         synchronized(attente) {
-            attente.addLast(Protocole.notif(appli, titre, texte))
+            attente.addLast(lignes)
             while (attente.size > 5) attente.removeFirst()
         }
         portee.launch { envoyerNotifs(ctx) }
+    }
+
+    /** L'icône de l'app, 32 x 32, en RGB565 brut (ordre de l'ESP32 : petit-boutiste), sur fond noir.
+     *  Zoomée pour remplir tout le carré : les bords transparents sont rognés, Silky la découpe en rond. */
+    private fun iconeRgb565(paquet: String): ByteArray {
+        val c = Protocole.ICONE_COTE
+        // Dessinée en grand, puis on garde le cadre de ses pixels visibles
+        val g = 128
+        val grande = Bitmap.createBitmap(g, g, Bitmap.Config.ARGB_8888)
+        val d = packageManager.getApplicationIcon(paquet)
+        d.setBounds(0, 0, g, g)
+        d.draw(Canvas(grande))
+        var x0 = g; var y0 = g; var x1 = -1; var y1 = -1
+        for (y in 0 until g) for (x in 0 until g) if (Color.alpha(grande.getPixel(x, y)) > 128) {
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+        }
+        val bmp = Bitmap.createBitmap(c, c, Bitmap.Config.ARGB_8888)
+        val toile = Canvas(bmp)
+        toile.drawColor(Color.BLACK)
+        if (x1 >= x0) {
+            // Carré centré sur le cadre, côté = le plus petit : l'icône remplit tout le rond
+            val cote = minOf(x1 - x0, y1 - y0) + 1
+            val cx = (x0 + x1 + 1) / 2; val cy = (y0 + y1 + 1) / 2
+            val src = android.graphics.Rect(cx - cote / 2, cy - cote / 2, cx - cote / 2 + cote, cy - cote / 2 + cote)
+            toile.drawBitmap(grande, src, android.graphics.Rect(0, 0, c, c),
+                android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG))
+        }
+        val px = IntArray(c * c)
+        bmp.getPixels(px, 0, c, 0, 0, c, c)
+        val sortie = ByteBuffer.allocate(c * c * 2).order(ByteOrder.LITTLE_ENDIAN)
+        px.forEach { p ->
+            val r = (p shr 16) and 0xFF; val v = (p shr 8) and 0xFF; val b = p and 0xFF
+            sortie.putShort((((r shr 3) shl 11) or ((v shr 2) shl 5) or (b shr 3)).toShort())
+        }
+        return sortie.array()
     }
 
     private fun nomAppli(paquet: String) = runCatching {
@@ -85,7 +127,7 @@ class EcouteNotifs : NotificationListenerService() {
         ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
     private suspend fun envoyerNotifs(ctx: Context) = gatt.withLock {
-        val lot = synchronized(attente) { attente.toList().also { attente.clear() } }
+        val lot = synchronized(attente) { attente.flatten().also { attente.clear() } }
         if (lot.isEmpty() || !permis(ctx)) return@withLock
         lien?.takeIf { it.connecte }?.let { l ->              // La connexion longue est là : on s'en sert
             runCatching { lot.forEach { l.envoyer(it) } }

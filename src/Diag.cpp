@@ -17,6 +17,22 @@ const char *diagRaisonReset() {
   }
 }
 
+void notifsMemoriser(const char *app, const char *titre, const char *texte);   // AppNotifs.cpp
+
+// Notification d'exemple (tests de l'écran Notifs, sans téléphone ni bandeau)
+static void notifExemple() {
+  static uint8_t i = 0;
+  static const char *ex[][3] = {
+    { "Messages", "Léa",     "On se retrouve à 19 h ?" },
+    { "Discord",  "#général", "Nouveau message de Tom" },
+    { "Messages", "Maman",   "N'oublie pas le pain" },
+    { "Gmail",    "Facture", "Votre facture de décembre est disponible" },
+    { "Discord",  "#jeux",   "Partie ce soir ?" },
+  };
+  const char **n = ex[i++ % 5];
+  notifsMemoriser(n[0], n[1], n[2]);
+}
+
 void diagSerie() {
   while (Serial.available()) {
     switch (Serial.read()) {
@@ -26,6 +42,7 @@ void diagSerie() {
       case 'r': lvglSimuler( 0, false, true,  false); break;
       case 'm': lvglSimuler( 0, false, false, true);  break;
       case 's': lvglEnvoyerCapture();                 break;
+      case 'n': notifExemple();                       break;
     }
   }
 }

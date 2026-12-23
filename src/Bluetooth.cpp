@@ -32,6 +32,7 @@
 //    {"t":"musique","present":1,"lecture":1,"vol":60,
 //     "app":"..","titre":"..","artiste":".."}  Musique du téléphone (present 0 : plus rien)
 //    {"t":"pochette","n":3,"i":0,"d":"<base64>"}  Pochette (JPEG 88 px) en n morceaux ; n 0 : aucune
+//    {"t":"icone","app":"..","n":3,"i":0,"d":".."} Icône d'une app (32 px, RGB565 brut), avant sa notif
 //  Après une modification des villes, SilkyOS renvoie "info" (la liste à jour).
 //
 //  SilkyOS -> téléphone (notifications sur TX) :
@@ -67,6 +68,16 @@ static size_t            pochetteRecueTaille = 0, pochetteFinieTaille = 0;
 static bool              pochetteRecueOk = false;
 static uint32_t          pochetteVersion = 0;
 static SemaphoreHandle_t verrouPochette = nullptr;
+
+// Icônes des apps : les 12 dernières reçues, en PSRAM (perdues au redémarrage)
+static const uint8_t NB_ICONES = 12;
+struct IconeApp { char app[24]; uint32_t quand; };
+static IconeApp  icones[NB_ICONES];
+static uint8_t  *iconesPixels = nullptr;     // NB_ICONES x ICONE_OCTETS
+static uint8_t  *iconeRecue   = nullptr;     // En cours d'assemblage
+static size_t    iconeRecueTaille = 0;
+static bool      iconeRecueOk = false;
+static char      iconeRecueApp[24];
 
 // Télécommande HID (comme les boutons d'un casque) : une fois SilkyOS associé dans les réglages
 // Bluetooth du téléphone, Android envoie lecture/pause, suivant... au lecteur actif, quel qu'il soit
@@ -362,6 +373,58 @@ static void traiterPochette(JsonDocument &doc) {
   }
 }
 
+static void traiterIcone(JsonDocument &doc) {
+  if (!iconeRecue || !verrouPochette) return;
+  int n = doc["n"] | 0, i = doc["i"] | 0;
+  const char *app = doc["app"] | "";
+  if (n <= 0 || !app[0]) return;
+  if (i == 0) {
+    iconeRecueTaille = 0;
+    iconeRecueOk = true;
+    strlcpy(iconeRecueApp, app, sizeof(iconeRecueApp));
+  }
+  if (!iconeRecueOk || strcmp(app, iconeRecueApp) != 0) { iconeRecueOk = false; return; }
+
+  const char *d = doc["d"] | "";
+  size_t ecrit = 0;
+  if (mbedtls_base64_decode(iconeRecue + iconeRecueTaille, ICONE_OCTETS - iconeRecueTaille,
+                            &ecrit, (const unsigned char *)d, strlen(d)) != 0) {
+    iconeRecueOk = false;
+    return;
+  }
+  iconeRecueTaille += ecrit;
+  if (i < n - 1) return;
+  iconeRecueOk = false;
+  if (iconeRecueTaille != ICONE_OCTETS) return;
+
+  // La place de cette app, sinon la plus ancienne
+  xSemaphoreTake(verrouPochette, portMAX_DELAY);
+  uint8_t place = 0;
+  for (uint8_t k = 0; k < NB_ICONES; k++) {
+    if (strcmp(icones[k].app, iconeRecueApp) == 0) { place = k; break; }
+    if (icones[k].quand < icones[place].quand) place = k;
+  }
+  strlcpy(icones[place].app, iconeRecueApp, sizeof(icones[place].app));
+  icones[place].quand = millis() | 1;
+  memcpy(iconesPixels + place * ICONE_OCTETS, iconeRecue, ICONE_OCTETS);
+  xSemaphoreGive(verrouPochette);
+}
+
+bool btIconeApp(const char *app, uint8_t *dest) {
+  if (!iconesPixels || !verrouPochette || !app[0]) return false;
+  bool ok = false;
+  xSemaphoreTake(verrouPochette, portMAX_DELAY);
+  for (uint8_t k = 0; k < NB_ICONES; k++) {
+    if (icones[k].quand && strcmp(icones[k].app, app) == 0) {
+      memcpy(dest, iconesPixels + k * ICONE_OCTETS, ICONE_OCTETS);
+      ok = true;
+      break;
+    }
+  }
+  xSemaphoreGive(verrouPochette);
+  return ok;
+}
+
 bool musiquePochette(uint32_t &version, uint8_t *dest, size_t max, size_t &taille) {
   if (!verrouPochette) return false;
   bool change = false;
@@ -410,6 +473,7 @@ static void traiterLigne(char *ligne) {
   else if (strcmp(type, "ville1")  == 0) traiterVille(doc, '1');
   else if (strcmp(type, "musique") == 0) traiterMusique(doc);
   else if (strcmp(type, "pochette") == 0) traiterPochette(doc);
+  else if (strcmp(type, "icone")   == 0) traiterIcone(doc);
   else if (strcmp(type, "notif")   == 0) uiNotifier(doc["app"] | "", doc["titre"] | "", doc["texte"] | "");
   else Serial.printf("[BT] Message \"%s\" inconnu\n", type);
 }
@@ -421,6 +485,8 @@ void btInit() {
   pochetteRecue  = (uint8_t *)heap_caps_malloc(MUSIQUE_POCHETTE_MAX, MALLOC_CAP_SPIRAM);
   pochetteFinie  = (uint8_t *)heap_caps_malloc(MUSIQUE_POCHETTE_MAX, MALLOC_CAP_SPIRAM);
   verrouPochette = xSemaphoreCreateMutex();
+  iconesPixels   = (uint8_t *)heap_caps_calloc(NB_ICONES, ICONE_OCTETS, MALLOC_CAP_SPIRAM);
+  iconeRecue     = (uint8_t *)heap_caps_malloc(ICONE_OCTETS, MALLOC_CAP_SPIRAM);
 
   NimBLEDevice::init(NOM_BLE);
   NimBLEDevice::setMTU(247);                   // On propose de gros paquets : moins de découpage

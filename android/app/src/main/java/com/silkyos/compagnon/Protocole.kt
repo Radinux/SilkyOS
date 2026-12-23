@@ -103,6 +103,17 @@ object Protocole {
         }
     }
 
+    /** Icône d'une app (RGB565 brut, ICONE_COTE px), envoyée juste avant ses notifications.
+     *  Le nom est celui de notif() : c'est lui qui relie l'icône aux notifs côté Silky. */
+    const val ICONE_COTE = 32                         // ICONE_COTE côté firmware
+    fun icone(appli: String, rgb565: ByteArray): List<String> {
+        val nom = octets(nomPourSilky(appli), 23)
+        val morceaux = android.util.Base64.encodeToString(rgb565, android.util.Base64.NO_WRAP).chunked(1200)
+        return morceaux.mapIndexed { i, d ->
+            JSONObject().put("t", "icone").put("app", nom).put("n", morceaux.size).put("i", i).put("d", d).toString()
+        }
+    }
+
     /** Une notification du téléphone, en texte que SilkyOS sait afficher. */
     fun notif(appli: String, titre: String, texte: String) = JSONObject()
         .put("t", "notif")
