@@ -35,7 +35,7 @@ void setup() {
   storageInit();        // Réglages NVS (avant tout le reste)
   displayInit();        // Écran + rétroéclairage
   encoderInit();        // Encodeur + bouton
-  radioHorlogeInit();   // Horloge 32,768 kHz de la radio, sur GPIO14
+  radioHorlogeInit();   // Horloge de référence de la radio, sur GPIO14
   batteryInit();        // Première mesure de la batterie
   meteoInit();          // Mutex + ville sauvegardée (AVANT la tâche réseau qui s'en sert)
   netInit();            // Tâche réseau sur le cœur 0

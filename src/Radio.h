@@ -50,7 +50,8 @@ void        radioSetSignalFaible(bool actif);
 bool        radioSignalFaible();
 
 void        radioHorlogeInit();              // Sort l'horloge de référence du SI4732 sur SI_RCLK_PIN
-void        radioDiagnostic();               // Port série : identité de la puce, accord, balayage de la bande
+void        radioDiagnostic();
+void        radioBrouillage();               // Port série : la réception selon l'état de l'écran et du CPU               // Port série : identité de la puce, accord, balayage de la bande
 void        radioTick();                     // Toutes les 50 ms tant qu'une page radio est ouverte
 void        radioSauver();                   // Fréquence, volume, noms appris en NVS
 

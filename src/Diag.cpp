@@ -45,6 +45,7 @@ void diagSerie() {
       case 's': lvglEnvoyerCapture();                 break;
       case 'n': notifExemple();                       break;
       case 'f': radioDiagnostic();                    break;
+      case 'b': radioBrouillage();                    break;
     }
   }
 }

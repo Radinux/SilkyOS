@@ -4,6 +4,9 @@
 #include <SI4735.h>
 #include "Config.h"
 #include "Radio.h"
+#include <lvgl.h>
+#include "Display.h"
+#include "Storage.h"
 
 static SI4735   rx;
 static bool     allumee   = false;
@@ -111,9 +114,9 @@ bool radioAllumer() {
   }
 
   // 3. Démarrage en FM
-  // Horloge externe : le 32,768 kHz vient de l'ESP32 (radioHorlogeInit) par un fil sur la
-  // patte 13 (RCLK), le quartz d'origine est retiré. Prédiviseur 1, référence 32 768 Hz
-  rx.setRefClock(32768);
+  // Horloge externe : la référence vient de l'ESP32 (radioHorlogeInit) par un fil sur la
+  // patte 13 (RCLK), le quartz d'origine est retiré. Prédiviseur 1, référence SI_RCLK_HZ
+  rx.setRefClock(SI_RCLK_HZ);
   rx.setRefClockPrescaler(1);
   rx.setup(SI_RESET_PIN, 0, 0, SI473X_ANALOG_AUDIO, XOSCEN_RCLK);   // FM, sortie analogique
   rx.setAudioMuteMcuPin(AUDIO_MUTE_PIN);        // La bibliothèque gère le mute matériel
@@ -394,10 +397,13 @@ uint8_t radioFavoris(uint16_t *f, uint8_t max) {
 }
 
 // ---------- Horloge de référence ----------
-// Le quartz d'origine démarre mal : l'ESP32 fournit lui-même le 32,768 kHz (LEDC, canal 2 = timer 1 ;
-// le canal 0 du rétroéclairage reste sur le timer 0)
+// Le quartz d'origine démarre mal : l'ESP32 fournit l'horloge (LEDC sur le quartz 40 MHz, canal 2 =
+// timer 1 ; le canal 0 du rétroéclairage reste sur le timer 0). 32 768 Hz demanderait un diviseur
+// fractionnaire : une période sur deux plus longue de 25 ns, que la PLL de la radio multiplie par
+// ~3000 (±80 kHz de « décalage », station qui dérive). 32 000 Hz = 40 MHz / 1250 exactement, et
+// la puce accepte toute référence entre 31 130 et 34 406 Hz si on la lui annonce (REFCLK_FREQ)
 void radioHorlogeInit() {
-  double f = ledcSetup(2, 32768, 1);   // 1 bit : rapport cyclique 50 %
+  double f = ledcSetup(2, SI_RCLK_HZ, 1);   // 1 bit : rapport cyclique 50 %
   ledcAttachPin(SI_RCLK_PIN, 2);
   ledcWrite(2, 1);
   Serial.printf("[Radio] Horloge %.1f Hz sur GPIO%d\n", f, SI_RCLK_PIN);
@@ -452,6 +458,40 @@ void radioDiagnostic() {
   rx.setAudioMute(false);
   afficherRsq("Retour");
   if (!etaitAllumee) radioEteindre();
+  Serial.println("[Radio] ===== Fin =====");
+}
+
+// ---------- Brouillage (port série, commande 'b') ----------
+// Silky se brouille-t-il lui-même ? Même canal, sans réaccorder, dans plusieurs états
+static void mesurerEtat(const char *etat, bool redessiner) {
+  uint32_t r = 0, s = 0;
+  uint8_t  sMin = 255, sMax = 0;
+  for (int i = 0; i < 20; i++) {
+    if (redessiner) { lv_obj_invalidate(lv_screen_active()); lv_refr_now(NULL); }
+    else delay(50);
+    rx.getCurrentReceivedSignalQuality();
+    uint8_t sn = rx.getCurrentSNR();
+    r += rx.getCurrentRSSI(); s += sn;
+    if (sn < sMin) sMin = sn;
+    if (sn > sMax) sMax = sn;
+  }
+  Serial.printf("  %-28s RSSI %2lu dBuV, SNR moyen %2lu dB (%u a %u)\n", etat,
+                (unsigned long)(r / 20), (unsigned long)(s / 20), sMin, sMax);
+}
+
+void radioBrouillage() {
+  if (!allumee || mode != LIBRE) { Serial.println("[Radio] Allume la radio sur une station d'abord"); return; }
+  Serial.printf("[Radio] ===== Brouillage sur %u.%02u MHz =====\n", frequence / 100, frequence % 100);
+  Serial.printf("  %-28s RSSI %2u dBuV, SNR %2u dB\n", "App en marche (derniere)", rssi, snr);
+  mesurerEtat("Ecran qui redessine", true);
+  mesurerEtat("Ecran fige", false);
+  displaySetBrightness(0);
+  mesurerEtat("Ecran fige + eclairage coupe", false);
+  uint32_t cpu = getCpuFrequencyMhz();
+  setCpuFrequencyMhz(80);
+  mesurerEtat("... + CPU a 80 MHz", false);
+  setCpuFrequencyMhz(cpu);
+  displaySetBrightness(reglages.luminosite);
   Serial.println("[Radio] ===== Fin =====");
 }
 

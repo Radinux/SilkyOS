@@ -7,26 +7,32 @@
 #include "../Langue.h"
 #include "../Icones.h"
 #include "../Widgets.h"
+#include "../Lvgl.h"
 
 // =====================================================================================
 //  Radio FM.
-//  Face : nom et texte RDS, grande fréquence, puis l'échelle d'accord. La molette accorde
-//  directement (l'échelle est en mode édition à l'ouverture) ; un clic la libère pour aller
-//  aux boutons : recherche ◀ ▶, stations, favori, volume, marche.
+//  Face : nom et texte RDS, grande fréquence en chiffres fins, signal, et la règle d'accord
+//  qui défile sous une aiguille fixe. La molette accorde toujours ; un clic ouvre le menu
+//  (volume, recherche, favori, stations, marche). L'encodeur est capturé : le menu
+//  dessine lui-même sa sélection.
 //  Page Stations : scan de la bande, mode signal faible, favoris et stations trouvées.
 // =====================================================================================
 static const int F_MIN = RADIO_F_MIN / 10, F_MAX = RADIO_F_MAX / 10;   // En 100 kHz : 875 à 1080
 static const uint32_t COUL_FAVORI = 0xFFD60A;
+static const int NB_REPERES = 6;
 
-static lv_obj_t   *labelNom, *labelTexte, *labelFreq, *labelStereo, *labelDb, *barres[5];
-static lv_obj_t   *echelle, *toile, *aiguille, *reperes[4];
-static lv_obj_t   *btnFavori, *arcVol, *labelVol, *btnPower;
+enum Action { A_VOLUME, A_SUIVANTE, A_PRECEDENTE, A_FAVORI, A_STATIONS, A_POWER, NB_ACTIONS };
+static const uint32_t MENU_DELAI = 6000;   // ms sans action : le menu se referme
+
+static lv_obj_t   *labelNom, *labelTexte, *labelFreq, *labelStereo, *barres[5];
+static lv_obj_t   *regle, *toile, *aiguille, *reperes[NB_REPERES];
+static lv_obj_t   *menu, *lignes[NB_ACTIONS], *icones[NB_ACTIONS], *textes[NB_ACTIONS], *labelVol, *barreVol;
 static lv_timer_t *timerRadio = nullptr;
 static bool        coupeeParUtilisateur = false;   // Pas de rallumage auto en revenant des Stations
 
-// L'échelle : une toile redessinée quand la fréquence change (tampon gardé en PSRAM)
-static uint16_t *pixEchelle = nullptr;
-static int       EW, EH, PAS, tailleEchelle = 0;
+// La règle : une toile redessinée quand la fréquence change (tampon gardé en PSRAM)
+static uint16_t *pixRegle = nullptr;
+static int       RW, RH, PAS, tailleRegle = 0;
 static uint16_t  stations[RADIO_MAX_STATIONS];
 static uint8_t   nbStations;
 
@@ -34,178 +40,17 @@ static uint8_t   nbStations;
 static uint16_t  fAffichee;
 static char      nomAffiche[16], texteAffiche[65];
 static uint8_t   compteurSignal;
-static uint32_t  dernierCran;
+
+// Le menu
+static bool      menuOuvert, reglageVolume;
+static uint8_t   choix;
+static uint32_t  derniereAction;
 
 // ---------- Couleurs ----------
 static inline uint16_t u16(lv_color_t c) { return lv_color_to_u16(c); }
 static inline lv_color_t hex(uint32_t c) { return lv_color_hex(c); }
 
-// ---------- Échelle d'accord ----------
-static bool estStationTrouvee(int c) {
-  for (uint8_t i = 0; i < nbStations; i++) if (stations[i] / 10 == c) return true;
-  return false;
-}
-
-static void rect(int x, int y, int w, int h, uint16_t c) {
-  int x1 = min(EW, x + w), y1 = min(EH, y + h);
-  for (int yy = max(0, y); yy < y1; yy++) {
-    uint16_t *l = pixEchelle + yy * EW;
-    for (int xx = max(0, x); xx < x1; xx++) l[xx] = c;
-  }
-}
-
-static void dessinerEchelle() {
-  if (!pixEchelle) return;
-  const uint16_t fond    = u16(hex(COUL_CARTE));
-  const uint16_t mineur  = u16(lv_color_mix(hex(COUL_TEXTE_2), hex(COUL_CARTE), 150));
-  const uint16_t majeur  = u16(hex(COUL_TEXTE));
-  const uint16_t specBas = u16(lv_color_mix(hex(COUL_ACCENT), hex(COUL_CARTE), 60));
-  const uint16_t specFort = u16(lv_color_mix(hex(COUL_ACCENT), hex(COUL_CARTE), 150));
-  const uint16_t favori  = u16(hex(COUL_FAVORI));
-  for (int i = 0; i < EW * EH; i++) pixEchelle[i] = fond;
-
-  int fc = radioFrequence() / 10, demi = EW / (2 * PAS) + 1;
-  int hSpectre = EH - uiPx(22);
-  const uint8_t *sp = radioSpectre();
-  for (int c = max(F_MIN, fc - demi); c <= min(F_MAX, fc + demi); c++) {
-    int x = EW / 2 + (c - fc) * PAS;
-    uint8_t r = sp[c - F_MIN];                  // Le dernier scan, en barres derrière les graduations
-    if (r) {
-      int h = min(hSpectre, r * hSpectre / 45);
-      rect(x - PAS / 2 + 1, EH - h, PAS - 2, h, estStationTrouvee(c) ? specFort : specBas);
-    }
-    bool mhz = c % 10 == 0, demiMhz = c % 5 == 0;
-    int t = mhz ? uiPx(12) : demiMhz ? uiPx(8) : uiPx(4);
-    rect(mhz ? x - 1 : x, EH - t, mhz ? 2 : 1, t, mhz ? majeur : mineur);
-    if (radioEstFavori(c * 10)) rect(x - uiPx(2), uiPx(16), uiPx(4), uiPx(4), favori);
-  }
-
-  // Les MHz au-dessus des grandes graduations
-  int premier = ((fc - demi + 9) / 10) * 10;
-  for (int k = 0; k < 4; k++) {
-    int m = premier + 10 * k, x = EW / 2 + (m - fc) * PAS;
-    bool visible = m >= F_MIN && m <= F_MAX && x > -uiPx(15) && x < EW + uiPx(15);
-    lv_obj_set_hidden(reperes[k], !visible);
-    if (!visible) continue;
-    lv_label_set_text_fmt(reperes[k], "%d", m / 10);
-    lv_obj_set_pos(reperes[k], x - uiPx(15), uiPx(1));
-  }
-  lv_image_cache_drop(lv_canvas_get_draw_buf(toile));
-  lv_obj_invalidate(toile);
-}
-
-// ---------- Affichage ----------
-static void majTexte(lv_obj_t *l, char *memo, size_t taille, const char *texte) {
-  if (strcmp(memo, texte) == 0) return;          // Sans relancer le défilement
-  strlcpy(memo, texte, taille);
-  lv_label_set_text(l, texte);
-}
-
-static void majFrequence() {
-  uint16_t f = radioFrequence();
-  fAffichee = f;
-  lv_label_set_text_fmt(labelFreq, "%u.%u", f / 100, (f / 10) % 10);
-  if (lv_slider_get_value(echelle) != f / 10) lv_slider_set_value(echelle, f / 10, LV_ANIM_OFF);
-  boutonRondSet(btnFavori, ICO_ETOILE, radioEstFavori(f) ? COUL_FAVORI : COUL_TEXTE_2);
-  dessinerEchelle();
-}
-
-static void majNom() {
-  const char *nom;
-  if (!radioEstAllumee())            nom = T("Radio éteinte", "Radio off");
-  else if (radioRechercheEnCours())  nom = T("Recherche…", "Seeking…");
-  else if (radioNomStation()[0])     nom = radioNomStation();
-  else if (radioNomConnu(radioFrequence())[0]) nom = radioNomConnu(radioFrequence());
-  else                               nom = "FM";
-  majTexte(labelNom, nomAffiche, sizeof(nomAffiche), nom);
-  majTexte(labelTexte, texteAffiche, sizeof(texteAffiche),
-           radioEstAllumee() && !radioRechercheEnCours() ? radioTexte() : "");
-}
-
-static void majSignal() {
-  bool on = radioEstAllumee();
-  uint8_t r = radioRssi();
-  for (int i = 0; i < 5; i++) {
-    bool allume = on && r >= 8 + 8 * i;
-    lv_obj_set_style_bg_color(barres[i], allume ? hex(COUL_ACCENT) : hex(COUL_CARTE_FOCUS), 0);
-  }
-  if (on) lv_label_set_text_fmt(labelDb, "%u dBµV", r);
-  else    lv_label_set_text(labelDb, "");
-  lv_obj_set_hidden(labelStereo, !on);
-  lv_label_set_text(labelStereo, radioStereo() ? T("Stéréo", "Stereo") : "Mono");
-  lv_obj_set_style_text_color(labelStereo, radioStereo() ? hex(COUL_ACCENT) : hex(COUL_TEXTE_2), 0);
-}
-
-static void majPower() {
-  boutonRondSet(btnPower, LV_SYMBOL_POWER, radioEstAllumee() ? COUL_ROUGE : COUL_VERT);
-}
-
-static void majVolume() {
-  lv_label_set_text_fmt(labelVol, "%u", radioVolume());
-}
-
-// Toutes les 50 ms : recherche, RDS, signal
-static void boucle(lv_timer_t *) {
-  radioTick();
-  if (radioFrequence() != fAffichee) majFrequence();
-  majNom();
-  if (++compteurSignal >= 10) { compteurSignal = 0; majSignal(); }
-}
-
-// ---------- Événements ----------
-static void echelleCb(lv_event_t *) {
-  // Tourner vite fait de plus grands pas (jusqu'à 1 MHz par cran)
-  int v = lv_slider_get_value(echelle), avant = radioFrequence() / 10, delta = v - avant;
-  if (delta == 0) return;
-  uint32_t m = millis(), dt = m - dernierCran;
-  dernierCran = m;
-  int gain = dt < 35 ? 5 : dt < 70 ? 2 : 1;
-  v = constrain(avant + delta * gain, F_MIN, F_MAX);
-  if (!radioEstAllumee() && !coupeeParUtilisateur) radioAllumer();
-  radioSetFrequence(v * 10);
-  majFrequence();
-}
-
-static void chercherCb(lv_event_t *e) {
-  int8_t sens = (int8_t)(intptr_t)lv_event_get_user_data(e);
-  if (radioRechercheEnCours()) { radioArreterRecherche(); return; }   // Deuxième clic : stop
-  if (!radioEstAllumee()) { coupeeParUtilisateur = false; radioAllumer(); majPower(); }
-  radioChercher(sens);
-}
-
-static void favoriCb(lv_event_t *) {
-  radioBasculerFavori(radioFrequence());
-  majFrequence();
-}
-
-static void volumeCb(lv_event_t *) {
-  radioSetVolume(lv_arc_get_value(arcVol));
-  majVolume();
-}
-
-static void powerCb(lv_event_t *) {
-  if (radioEstAllumee()) {
-    radioEteindre();
-    coupeeParUtilisateur = true;
-  } else {
-    coupeeParUtilisateur = false;
-    if (!radioAllumer()) { majTexte(labelNom, nomAffiche, sizeof(nomAffiche), T("SI4732 introuvable", "SI4732 not found")); return; }
-  }
-  majPower();
-  majSignal();
-}
-
-void radioStationsCreate(lv_obj_t *contenu);
-void radioStationsExit();
-
-static void stationsCb(lv_event_t *) {
-  // La face n'a pas d'onExit quand on ouvre une sous-page : on coupe nous-mêmes son timer
-  if (timerRadio) { lv_timer_delete(timerRadio); timerRadio = nullptr; }
-  radioArreterRecherche();
-  uiOuvrirPage("Stations", radioStationsCreate, radioStationsExit);
-}
-
-// ---------- Construction ----------
+// ---------- Petits constructeurs ----------
 static lv_obj_t *zone(lv_obj_t *parent, lv_flex_flow_t sens) {
   lv_obj_t *z = lv_obj_create(parent);
   lv_obj_remove_style_all(z);
@@ -225,163 +70,376 @@ static lv_obj_t *texte(lv_obj_t *parent, const lv_font_t *police, uint32_t coule
   return l;
 }
 
-static void anneauFocus(lv_obj_t *o) {          // Le même anneau que les boutons ronds
-  for (lv_state_t s : { LV_STATE_FOCUSED, LV_STATE_FOCUS_KEY }) {
-    lv_obj_set_style_outline_width(o, uiPx(2), s);
-    lv_obj_set_style_outline_pad(o, uiPx(3), s);
-    lv_obj_set_style_outline_opa(o, LV_OPA_COVER, s);
-    lv_obj_set_style_outline_color(o, hex(COUL_TEXTE_2), s);
-    lv_obj_set_style_outline_color(o, hex(COUL_ACCENT), s | LV_STATE_EDITED);   // En réglage : l'accent
+// ---------- La règle d'accord ----------
+static bool estStationTrouvee(int c) {
+  for (uint8_t i = 0; i < nbStations; i++) if (stations[i] / 10 == c) return true;
+  return false;
+}
+
+static void rect(int x, int y, int w, int h, uint16_t c) {
+  int x1 = min(RW, x + w), y1 = min(RH, y + h);
+  for (int yy = max(0, y); yy < y1; yy++) {
+    uint16_t *l = pixRegle + yy * RW;
+    for (int xx = max(0, x); xx < x1; xx++) l[xx] = c;
   }
 }
 
-static lv_obj_t *bouton(lv_obj_t *rangee, const char *txt, uint32_t couleur, lv_event_cb_t cb, bool icone, void *data = nullptr) {
-  lv_obj_t *b = creerBoutonRond(rangee, txt, couleur, nullptr);
-  lv_obj_set_size(b, uiPx(40), uiPx(40));
-  if (icone) lv_obj_set_style_text_font(lv_obj_get_child(b, 0), uiGabarit().icone, 0);
-  lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, data);
-  return b;
+static uint8_t estompe(int x) {                  // 255 au centre, 0 aux bords : la règle s'efface
+  int32_t d = abs(x - RW / 2) * 256 / (RW / 2);
+  return d >= 256 ? 0 : 255 - d * d / 256;
+}
+
+static void dessinerRegle() {
+  if (!pixRegle) return;
+  const lv_color_t fond = hex(COUL_FOND), clair = hex(COUL_TEXTE), gris = hex(COUL_TEXTE_2);
+  const uint16_t f16 = u16(fond);
+  for (int i = 0; i < RW * RH; i++) pixRegle[i] = f16;
+
+  int fc = radioFrequence() / 10, demi = RW / (2 * PAS) + 1;
+  int base = RH - uiPx(10);                      // Pied des graduations ; les points en dessous
+  for (int c = max(F_MIN, fc - demi); c <= min(F_MAX, fc + demi); c++) {
+    int x = RW / 2 + (c - fc) * PAS;
+    uint8_t m = estompe(x);
+    bool mhz = c % 10 == 0, demiMhz = c % 5 == 0;
+    int h = mhz ? uiPx(14) : demiMhz ? uiPx(9) : uiPx(5);
+    rect(x, base - h, 1, h, u16(lv_color_mix(mhz ? clair : gris, fond, mhz ? m : m * 2 / 3)));
+    if (radioEstFavori(c * 10))    rect(x - 1, base + uiPx(4), 3, 3, u16(lv_color_mix(hex(COUL_FAVORI), fond, m)));
+    else if (estStationTrouvee(c)) rect(x, base + uiPx(4), 1, 2, u16(lv_color_mix(gris, fond, m)));
+  }
+
+  // Les MHz au-dessus des grandes graduations, estompés eux aussi
+  int premier = ((fc - demi + 9) / 10) * 10;
+  for (int k = 0; k < NB_REPERES; k++) {
+    int c = premier + 10 * k, x = RW / 2 + (c - fc) * PAS;
+    bool visible = c >= F_MIN && c <= F_MAX && x >= 0 && x < RW;
+    lv_obj_set_hidden(reperes[k], !visible);
+    if (!visible) continue;
+    lv_label_set_text_fmt(reperes[k], "%d", c / 10);
+    lv_obj_set_style_text_opa(reperes[k], estompe(x), 0);
+    lv_obj_set_pos(reperes[k], x - uiPx(15), base - uiPx(16) - lv_font_get_line_height(uiGabarit().mini));
+  }
+  lv_image_cache_drop(lv_canvas_get_draw_buf(toile));
+  lv_obj_invalidate(toile);
+}
+
+// ---------- Affichage ----------
+static void majTexte(lv_obj_t *l, char *memo, size_t taille, const char *texte) {
+  if (strcmp(memo, texte) == 0) return;          // Sans relancer le défilement
+  strlcpy(memo, texte, taille);
+  lv_label_set_text(l, texte);
+}
+
+static void majFrequence() {
+  uint16_t f = radioFrequence();
+  fAffichee = f;
+  lv_label_set_text_fmt(labelFreq, "%u.%u", f / 100, (f / 10) % 10);
+  lv_obj_set_style_bg_color(aiguille, hex(radioEstAllumee() ? COUL_ACCENT : COUL_TEXTE_2), 0);
+  dessinerRegle();
+}
+
+static void majNom() {
+  const char *nom;
+  if (!radioEstAllumee())            nom = T("Radio éteinte", "Radio off");
+  else if (radioRechercheEnCours())  nom = T("Recherche…", "Seeking…");
+  else if (radioNomStation()[0])     nom = radioNomStation();
+  else if (radioNomConnu(radioFrequence())[0]) nom = radioNomConnu(radioFrequence());
+  else                               nom = "FM";
+  majTexte(labelNom, nomAffiche, sizeof(nomAffiche), nom);
+  majTexte(labelTexte, texteAffiche, sizeof(texteAffiche),
+           radioEstAllumee() && !radioRechercheEnCours() ? radioTexte() : "");
+}
+
+static void majSignal() {
+  bool on = radioEstAllumee();
+  uint8_t r = radioRssi();
+  for (int i = 0; i < 5; i++)
+    lv_obj_set_style_bg_color(barres[i], hex(on && r >= 8 + 8 * i ? COUL_TEXTE : COUL_CARTE_FOCUS), 0);
+  lv_label_set_text(labelStereo, !on ? "" : radioStereo() ? T("Stéréo", "Stereo") : "Mono");
+  lv_obj_set_style_text_color(labelStereo, hex(radioStereo() ? COUL_ACCENT : COUL_TEXTE_2), 0);
+}
+
+// ---------- Le menu ----------
+static void majMenu() {
+  bool on = radioEstAllumee(), fav = radioEstFavori(radioFrequence());
+  lv_label_set_text_fmt(labelVol, "%u", radioVolume());
+  lv_bar_set_value(barreVol, radioVolume(), LV_ANIM_OFF);
+  lv_label_set_text(textes[A_POWER], on ? T("Éteindre", "Turn off") : T("Allumer", "Turn on"));
+  for (int i = 0; i < NB_ACTIONS; i++) {
+    bool sel = i == choix;
+    lv_obj_set_style_bg_color(lignes[i], sel && reglageVolume ? lv_color_mix(hex(COUL_ACCENT), hex(COUL_CARTE), 70)
+                                                              : themeTeinteFocus(), 0);
+    lv_obj_set_style_bg_opa(lignes[i], sel ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
+    lv_obj_set_style_text_color(textes[i], hex(sel ? COUL_TEXTE : COUL_TEXTE_2), 0);
+    lv_obj_set_style_text_color(icones[i], hex(sel ? COUL_TEXTE : COUL_TEXTE_2), 0);
+  }
+  lv_obj_set_style_text_color(icones[A_FAVORI], hex(fav ? COUL_FAVORI : choix == A_FAVORI ? COUL_TEXTE : COUL_TEXTE_2), 0);
+  lv_obj_set_style_text_color(icones[A_POWER], hex(on ? COUL_ROUGE : COUL_VERT), 0);
+  lv_obj_set_style_bg_color(barreVol, hex(reglageVolume ? COUL_TEXTE : COUL_ACCENT), LV_PART_INDICATOR);
+}
+
+static void ouvrirMenu() {
+  menuOuvert = true;
+  reglageVolume = false;
+  choix = A_VOLUME;
+  derniereAction = millis();
+  majMenu();
+  lv_obj_set_hidden(menu, false);
+  lv_obj_scroll_to_y(menu, 0, LV_ANIM_OFF);
+}
+
+static void fermerMenu() {
+  menuOuvert = reglageVolume = false;
+  lv_obj_set_hidden(menu, true);
+}
+
+void radioStationsCreate(lv_obj_t *contenu);
+void radioStationsExit();
+
+static void ouvrirStations() {
+  // La face n'a pas d'onExit quand on ouvre une sous-page : on coupe nous-mêmes son timer
+  if (timerRadio) { lv_timer_delete(timerRadio); timerRadio = nullptr; }
+  lvglCaptureEncodeur(false);                    // La page Stations se parcourt normalement
+  radioArreterRecherche();
+  uiOuvrirPage("Stations", radioStationsCreate, radioStationsExit);
+}
+
+static void allumerSiBesoin() {
+  if (!radioEstAllumee()) { coupeeParUtilisateur = false; radioAllumer(); }
+}
+
+static void executer(uint8_t a) {
+  switch (a) {
+    case A_VOLUME:     reglageVolume = true; majMenu(); return;   // Le menu reste ouvert
+    case A_SUIVANTE:   allumerSiBesoin(); radioChercher(1);  break;
+    case A_PRECEDENTE: allumerSiBesoin(); radioChercher(-1); break;
+    case A_FAVORI:     radioBasculerFavori(radioFrequence()); dessinerRegle(); break;
+    case A_STATIONS:   fermerMenu(); ouvrirStations(); return;
+    case A_POWER:
+      if (radioEstAllumee()) { radioEteindre(); coupeeParUtilisateur = true; }
+      else {
+        coupeeParUtilisateur = false;
+        if (!radioAllumer()) majTexte(labelNom, nomAffiche, sizeof(nomAffiche), T("SI4732 introuvable", "SI4732 not found"));
+      }
+      majFrequence();
+      majSignal();
+      break;
+  }
+  fermerMenu();
+}
+
+// ---------- La molette ----------
+static int gain(int crans) {                     // Tourner vite : plus grands pas
+  int n = abs(crans);
+  return n >= 3 ? 5 : n == 2 ? 2 : 1;
+}
+
+static void accorder(int crans) {
+  if (radioRechercheEnCours()) radioArreterRecherche();
+  if (!radioEstAllumee() && !coupeeParUtilisateur) radioAllumer();
+  int v = constrain(radioFrequence() / 10 + crans * gain(crans), F_MIN, F_MAX);
+  radioSetFrequence(v * 10);
+  majFrequence();
+}
+
+static void molette(int crans, bool clic) {
+  if (!menuOuvert) {
+    if (crans) accorder(crans);
+    if (clic) ouvrirMenu();
+    return;
+  }
+  if (crans || clic) derniereAction = millis();
+  if (reglageVolume) {
+    if (crans) {
+      radioSetVolume(constrain((int)radioVolume() + crans * gain(crans), 0, 63));
+      majMenu();
+    }
+    if (clic) fermerMenu();
+    return;
+  }
+  if (crans) {
+    choix = constrain((int)choix + crans, 0, NB_ACTIONS - 1);
+    majMenu();
+    lv_obj_scroll_to_view(lignes[choix], LV_ANIM_ON);
+  }
+  if (clic) executer(choix);
+}
+
+// Toutes les 50 ms : molette, recherche, RDS, signal
+static void boucle(lv_timer_t *) {
+  radioTick();
+  molette(lvglPopRotation(), lvglPopClic());
+  if (!timerRadio) return;                       // Partie vers la page Stations
+  if (menuOuvert && millis() - derniereAction > MENU_DELAI) fermerMenu();
+  if (radioFrequence() != fAffichee) majFrequence();
+  majNom();
+  if (++compteurSignal >= 10) { compteurSignal = 0; majSignal(); }
+}
+
+// ---------- Construction ----------
+// Une ligne du menu : l'icône dans une colonne fixe, puis le texte
+static lv_obj_t *ligneMenu(Action a, const char *ico, const lv_font_t *policeIco, const char *txt) {
+  const Gabarit &g = uiGabarit();
+  lv_obj_t *l = zone(menu, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(l, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_hor(l, uiPx(6), 0);
+  lv_obj_set_style_pad_ver(l, uiPx(g.paysage ? 3 : 6), 0);
+  lv_obj_set_style_pad_column(l, uiPx(8), 0);
+  lv_obj_set_style_radius(l, uiPx(8), 0);
+  icones[a] = texte(l, policeIco, COUL_TEXTE_2);
+  lv_label_set_text(icones[a], ico);
+  lv_obj_set_width(icones[a], uiPx(20));
+  lv_obj_set_style_text_align(icones[a], LV_TEXT_ALIGN_CENTER, 0);
+  textes[a] = texte(l, g.texte, COUL_TEXTE_2);
+  lv_label_set_text(textes[a], txt);
+  lignes[a] = l;
+  return l;
+}
+
+static void creerMenu(lv_obj_t *contenu) {
+  const Gabarit &g = uiGabarit();
+  menu = lv_obj_create(contenu);
+  lv_obj_remove_style_all(menu);
+  lv_obj_add_flag(menu, LV_OBJ_FLAG_FLOATING);
+  lv_obj_set_width(menu, lv_pct(g.paysage ? 60 : 100));
+  lv_obj_set_height(menu, LV_SIZE_CONTENT);
+  lv_obj_align(menu, LV_ALIGN_CENTER, 0, 0);
+  lv_obj_set_style_bg_color(menu, hex(COUL_CARTE), 0);
+  lv_obj_set_style_bg_opa(menu, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(menu, uiPx(14), 0);
+  lv_obj_set_style_pad_all(menu, uiPx(5), 0);
+  lv_obj_set_style_pad_row(menu, uiPx(1), 0);
+  lv_obj_set_flex_flow(menu, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_scrollbar_mode(menu, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_set_clickable(menu, false);
+
+  lv_obj_t *vol = ligneMenu(A_VOLUME, LV_SYMBOL_VOLUME_MAX, g.texte, "");
+  lv_obj_set_hidden(textes[A_VOLUME], true);     // Le volume : une barre et sa valeur
+  barreVol = lv_bar_create(vol);
+  lv_obj_set_flex_grow(barreVol, 1);
+  lv_obj_set_height(barreVol, uiPx(4));
+  lv_bar_set_range(barreVol, 0, 63);
+  lv_obj_set_style_bg_color(barreVol, hex(COUL_CARTE_FOCUS), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(barreVol, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_radius(barreVol, uiPx(2), LV_PART_MAIN);
+  lv_obj_set_style_radius(barreVol, uiPx(2), LV_PART_INDICATOR);
+  labelVol = texte(vol, g.texte, COUL_TEXTE);
+  lv_obj_set_width(labelVol, uiPx(20));
+  lv_obj_set_style_text_align(labelVol, LV_TEXT_ALIGN_RIGHT, 0);
+
+  ligneMenu(A_SUIVANTE,   LV_SYMBOL_NEXT, g.texte, T("Suivante", "Next"));
+  ligneMenu(A_PRECEDENTE, LV_SYMBOL_PREV, g.texte, T("Précédente", "Previous"));
+  ligneMenu(A_FAVORI,     ICO_ETOILE, g.icone, T("Favori", "Favourite"));
+  ligneMenu(A_STATIONS,   ICO_LISTE, g.icone, "Stations");
+  ligneMenu(A_POWER,      LV_SYMBOL_POWER, g.texte, "");
+  lv_obj_set_hidden(menu, true);
+}
+
+static void creerSignal(lv_obj_t *parent) {
+  const Gabarit &g = uiGabarit();
+  lv_obj_t *s = zone(parent, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(s, g.paysage ? LV_FLEX_ALIGN_START : LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+  lv_obj_set_style_pad_column(s, uiPx(8), 0);
+  lv_obj_t *groupe = zone(s, LV_FLEX_FLOW_ROW);
+  lv_obj_set_width(groupe, LV_SIZE_CONTENT);
+  lv_obj_set_flex_align(groupe, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+  lv_obj_set_style_pad_column(groupe, uiPx(2), 0);
+  for (int i = 0; i < 5; i++) {
+    barres[i] = lv_obj_create(groupe);
+    lv_obj_remove_style_all(barres[i]);
+    lv_obj_set_size(barres[i], uiPx(2), uiPx(3 + 2 * i));
+    lv_obj_set_style_bg_opa(barres[i], LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(barres[i], 1, 0);
+  }
+  labelStereo = texte(s, g.mini, COUL_TEXTE_2);
 }
 
 void radioCreate(lv_obj_t *contenu) {
   const Gabarit &g = uiGabarit();
   if (!radioEstAllumee() && !coupeeParUtilisateur) radioAllumer();
   nbStations = radioStations(stations, RADIO_MAX_STATIONS);
+  lv_obj_set_scrollable(contenu, false);
+  lv_obj_set_flex_align(contenu, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
-  lv_obj_t *gauche, *droite;
-  creerColonnes(contenu, &gauche, &droite);
-  lv_obj_set_style_pad_row(gauche, uiPx(2), 0);
-
-  // --- Nom et texte RDS ---
-  labelNom = texte(gauche, g.titre, COUL_ACCENT);
-  labelTexte = texte(gauche, g.mini, COUL_TEXTE_2);
+  // --- Le nom, le texte RDS, la fréquence, le signal ---
+  lv_obj_t *infos;
+  if (g.paysage) {                               // La fréquence à gauche, le reste à côté
+    lv_obj_t *haut = zone(contenu, LV_FLEX_FLOW_ROW);
+    lv_obj_set_style_pad_column(haut, uiPx(12), 0);
+    labelFreq = texte(haut, g.chiffresPetits, COUL_TEXTE);
+    infos = zone(haut, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_width(infos, 1);
+    lv_obj_set_flex_grow(infos, 1);
+    lv_obj_set_flex_align(infos, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    lv_obj_set_style_pad_row(infos, uiPx(2), 0);
+    labelNom = texte(infos, g.titre, COUL_TEXTE);
+    labelTexte = texte(infos, g.mini, COUL_TEXTE_2);
+    creerSignal(infos);
+  } else {
+    infos = zone(contenu, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(infos, uiPx(2), 0);
+    labelNom = texte(infos, g.titre, COUL_TEXTE);
+    labelTexte = texte(infos, g.mini, COUL_TEXTE_2);
+    labelFreq = texte(contenu, g.chiffresPetits, COUL_TEXTE);
+    creerSignal(contenu);
+  }
   for (lv_obj_t *l : { labelNom, labelTexte }) {
     lv_obj_set_width(l, lv_pct(100));
-    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_set_style_text_align(l, g.paysage ? LV_TEXT_ALIGN_LEFT : LV_TEXT_ALIGN_CENTER, 0);
   }
   lv_label_set_long_mode(labelNom, LV_LABEL_LONG_MODE_DOTS);
   lv_label_set_long_mode(labelTexte, LV_LABEL_LONG_MODE_SCROLL_CIRCULAR);
   lv_obj_set_height(labelTexte, lv_font_get_line_height(g.mini));
 
-  // --- La fréquence en grand ---
-  lv_obj_t *ligneFreq = zone(gauche, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(ligneFreq, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  lv_obj_set_style_pad_column(ligneFreq, uiPx(4), 0);
-  labelFreq = texte(ligneFreq, g.chiffresAnneau, COUL_TEXTE);
-  lv_obj_t *mhz = texte(ligneFreq, g.texte, COUL_TEXTE_2);
-  lv_label_set_text(mhz, "MHz");
-  lv_obj_set_style_pad_bottom(mhz, uiPx(6), 0);
-
-  // --- Stéréo, barres de signal, dBµV ---
-  lv_obj_t *infos = zone(gauche, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(infos, uiPx(6), 0);
-  labelStereo = texte(infos, g.mini, COUL_ACCENT);
-  lv_obj_set_style_bg_color(labelStereo, hex(COUL_CARTE_FOCUS), 0);
-  lv_obj_set_style_bg_opa(labelStereo, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(labelStereo, LV_RADIUS_CIRCLE, 0);
-  lv_obj_set_style_pad_hor(labelStereo, uiPx(6), 0);
-  lv_obj_set_style_pad_ver(labelStereo, uiPx(1), 0);
-  lv_obj_t *groupeBarres = zone(infos, LV_FLEX_FLOW_ROW);
-  lv_obj_set_width(groupeBarres, LV_SIZE_CONTENT);
-  lv_obj_set_flex_align(groupeBarres, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
-  lv_obj_set_style_pad_column(groupeBarres, uiPx(1), 0);
-  for (int i = 0; i < 5; i++) {
-    barres[i] = lv_obj_create(groupeBarres);
-    lv_obj_remove_style_all(barres[i]);
-    lv_obj_set_size(barres[i], uiPx(3), uiPx(3 + 2 * i));
-    lv_obj_set_style_bg_opa(barres[i], LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(barres[i], 1, 0);
-  }
-  labelDb = texte(infos, g.mini, COUL_TEXTE_2);
-
-  // --- L'échelle d'accord : un slider sans habillage, dessiné dans une toile ---
-  echelle = lv_slider_create(gauche);
-  lv_obj_remove_style_all(echelle);
-  lv_obj_set_size(echelle, lv_pct(100), uiPx(g.paysage ? 40 : 46));
-  lv_obj_set_style_radius(echelle, uiPx(10), 0);
-  lv_obj_set_style_clip_corner(echelle, true, 0);
-  lv_obj_set_style_margin_top(echelle, uiPx(4), 0);
-  lv_slider_set_range(echelle, F_MIN, F_MAX);
-  anneauFocus(echelle);
-  lv_obj_add_event_cb(echelle, echelleCb, LV_EVENT_VALUE_CHANGED, nullptr);
+  // --- La règle : graduations qui défilent sous une aiguille fixe ---
+  regle = lv_obj_create(contenu);
+  lv_obj_remove_style_all(regle);
+  lv_obj_set_size(regle, lv_pct(100), uiPx(50));
+  lv_obj_set_clickable(regle, false);
+  lv_obj_set_scrollable(regle, false);
+  creerMenu(contenu);
 
   lv_obj_update_layout(contenu);
-  EW = lv_obj_get_width(echelle);
-  EH = lv_obj_get_height(echelle);
-  PAS = uiPx(7);
-  if (EW * EH != tailleEchelle) {
-    heap_caps_free(pixEchelle);
-    pixEchelle = (uint16_t *)heap_caps_malloc(EW * EH * 2, MALLOC_CAP_SPIRAM);
-    tailleEchelle = pixEchelle ? EW * EH : 0;
+  lv_obj_set_style_max_height(menu, lv_obj_get_content_height(contenu), 0);   // Plus haut : il défile
+  RW = lv_obj_get_width(regle);
+  RH = lv_obj_get_height(regle);
+  PAS = uiPx(6);
+  if (RW * RH != tailleRegle) {
+    heap_caps_free(pixRegle);
+    pixRegle = (uint16_t *)heap_caps_malloc(RW * RH * 2, MALLOC_CAP_SPIRAM);
+    tailleRegle = pixRegle ? RW * RH : 0;
   }
-  toile = lv_canvas_create(echelle);
-  if (pixEchelle) lv_canvas_set_buffer(toile, pixEchelle, EW, EH, LV_COLOR_FORMAT_RGB565);
+  toile = lv_canvas_create(regle);
+  if (pixRegle) lv_canvas_set_buffer(toile, pixRegle, RW, RH, LV_COLOR_FORMAT_RGB565);
   lv_obj_set_pos(toile, 0, 0);
-  for (int k = 0; k < 4; k++) {
-    reperes[k] = texte(echelle, g.mini, COUL_TEXTE_2);
+  for (int k = 0; k < NB_REPERES; k++) {
+    reperes[k] = texte(regle, g.mini, COUL_TEXTE_2);
     lv_obj_set_width(reperes[k], uiPx(30));
     lv_obj_set_style_text_align(reperes[k], LV_TEXT_ALIGN_CENTER, 0);
   }
-  aiguille = lv_obj_create(echelle);             // L'aiguille, au milieu
+  aiguille = lv_obj_create(regle);               // L'aiguille fixe, au milieu
   lv_obj_remove_style_all(aiguille);
-  lv_obj_set_size(aiguille, uiPx(2), EH - uiPx(14));
+  lv_obj_set_size(aiguille, uiPx(2), RH);
   lv_obj_set_style_bg_opa(aiguille, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(aiguille, hex(COUL_ACCENT), 0);
   lv_obj_set_style_radius(aiguille, 1, 0);
-  lv_obj_align(aiguille, LV_ALIGN_BOTTOM_MID, 0, 0);
-
-  // --- Boutons : recherche, stations, recherche / favori, volume, marche ---
-  lv_obj_t *r1 = creerRangeeBoutons(droite);
-  lv_obj_t *r2 = creerRangeeBoutons(droite);
-  for (lv_obj_t *r : { r1, r2 }) {
-    lv_obj_set_style_pad_column(r, uiPx(g.paysage ? 8 : 12), 0);
-    lv_obj_set_style_pad_ver(r, uiPx(4), 0);
-  }
-  bouton(r1, LV_SYMBOL_PREV, COUL_TEXTE, chercherCb, false, (void *)(intptr_t)-1);
-  bouton(r1, ICO_LISTE, COUL_ACCENT, stationsCb, true);
-  bouton(r1, LV_SYMBOL_NEXT, COUL_TEXTE, chercherCb, false, (void *)(intptr_t)1);
-  btnFavori = bouton(r2, ICO_ETOILE, COUL_TEXTE_2, favoriCb, true);
-
-  arcVol = lv_arc_create(r2);                    // Le volume : un anneau, réglé à la molette
-  lv_obj_remove_style_all(arcVol);
-  lv_obj_set_size(arcVol, uiPx(40), uiPx(40));
-  lv_arc_set_range(arcVol, 0, 63);
-  lv_arc_set_bg_angles(arcVol, 135, 45);
-  lv_arc_set_value(arcVol, radioVolume());
-  lv_obj_set_style_arc_width(arcVol, uiPx(4), LV_PART_MAIN);
-  lv_obj_set_style_arc_width(arcVol, uiPx(4), LV_PART_INDICATOR);
-  lv_obj_set_style_arc_rounded(arcVol, true, LV_PART_MAIN);
-  lv_obj_set_style_arc_rounded(arcVol, true, LV_PART_INDICATOR);
-  lv_obj_set_style_arc_color(arcVol, hex(COUL_CARTE_FOCUS), LV_PART_MAIN);
-  lv_obj_set_style_arc_color(arcVol, hex(COUL_ACCENT), LV_PART_INDICATOR);
-  lv_obj_set_style_radius(arcVol, LV_RADIUS_CIRCLE, 0);
-  anneauFocus(arcVol);
-  labelVol = texte(arcVol, g.texte, COUL_TEXTE);
-  lv_obj_center(labelVol);
-  lv_obj_add_event_cb(arcVol, volumeCb, LV_EVENT_VALUE_CHANGED, nullptr);
-
-  btnPower = bouton(r2, LV_SYMBOL_POWER, COUL_VERT, powerCb, false);
+  lv_obj_align(aiguille, LV_ALIGN_TOP_MID, 0, 0);
 
   fAffichee = 0;
   nomAffiche[0] = texteAffiche[0] = '\0';
+  menuOuvert = reglageVolume = false;
   majFrequence();
   majNom();
   majSignal();
-  majPower();
-  majVolume();
 
-  // À l'ouverture, la molette accorde tout de suite
-  lv_group_focus_obj(echelle);
-  lv_group_set_editing(lv_group_get_default(), true);
-
+  lvglCaptureEncodeur(true);                     // La molette accorde, le clic ouvre le menu
   compteurSignal = 0;
   timerRadio = lv_timer_create(boucle, 50, nullptr);
 }
 
 void radioExit() {
   if (timerRadio) { lv_timer_delete(timerRadio); timerRadio = nullptr; }
-  radioArreterRecherche();
-  radioSauver();          // La radio continue de jouer : on mémorise juste les réglages
+  lvglCaptureEncodeur(false);
+  radioSauver();
+  radioEteindre();        // On quitte l'app : la puce et l'ampli s'éteignent (rallumés à la prochaine ouverture)
   coupeeParUtilisateur = false;
 }
 
