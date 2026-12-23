@@ -22,6 +22,12 @@ static bool     ecranOuvert  = false;  // L'app est-elle affichée ? (sinon, ne 
 static lv_obj_t   *blocReglage, *rollerHeure, *rollerMin, *rollerSec;
 static lv_obj_t   *blocDecompte, *labelDecompte, *barreDecompte, *labelFin;
 static lv_obj_t   *btnAnnuler, *btnPrincipal;
+static lv_obj_t   *blocPresets, *heros, *rangeeBoutons, *colGauche, *colDroite;
+static bool        perso = false;          // Réglage libre (rouleaux) plutôt que la grille de durées
+
+// Durées toutes prêtes, en secondes ; la dernière case ouvre le réglage libre
+static const uint16_t PRESETS[] = { 60, 180, 300, 600, 900, 1800, 3600, 7200 };
+static const uint8_t  NB_PRESETS = sizeof(PRESETS) / sizeof(PRESETS[0]);
 static lv_timer_t *timerMinuteur = nullptr;
 
 static uint32_t restant() {
@@ -49,6 +55,14 @@ static char optsMin[60 * 3]   = "";     // Minutes et secondes : mêmes options 
 // ---------- Affichage ----------
 static void majAffichage() {
   bool reglage = (etat == ARRETE);
+  bool grille  = reglage && !perso;
+  lv_obj_set_hidden(blocPresets, !grille);
+  lv_obj_set_hidden(heros, grille);
+  lv_obj_set_hidden(rangeeBoutons, grille);
+  if (colGauche != colDroite) {                // Paysage : la grille prend toute la largeur
+    lv_obj_set_hidden(colGauche, grille);
+    lv_obj_set_hidden(colDroite, grille);
+  }
   lv_obj_set_hidden(blocReglage,  !reglage);
   lv_obj_set_hidden(blocDecompte, reglage);
   lv_obj_set_hidden(btnAnnuler,   reglage);   // Un objet caché est aussi sauté par l'encodeur
@@ -65,13 +79,13 @@ static void majDecompte(lv_timer_t *) {
   unsigned long h = s / 3600, m = (s / 60) % 60, sec = s % 60;
 
   // Avec les heures, "1:05:00" est trop large pour la police géante : un cran en dessous
-  const lv_font_t *police = h ? uiGabarit().grande : uiGabarit().geante;
+  const lv_font_t *police = h ? uiGabarit().grande : uiGabarit().chiffresAnneau;
   if (lv_obj_get_style_text_font(labelDecompte, LV_PART_MAIN) != police) {
     lv_obj_set_style_text_font(labelDecompte, police, 0);
   }
   if (h) lv_label_set_text_fmt(labelDecompte, "%lu:%02lu:%02lu", h, m, sec);
   else   lv_label_set_text_fmt(labelDecompte, "%02lu:%02lu", m, sec);
-  lv_bar_set_value(barreDecompte, duree ? (int)((uint64_t)r * 1000 / duree) : 0, LV_ANIM_OFF);
+  lv_arc_set_value(barreDecompte, duree ? (int)((uint64_t)r * 1000 / duree) : 0);   // L'anneau se vide
 
   // L'heure à laquelle ça sonnera (en pause, elle avance : T("En pause", "Paused"))
   struct tm t;
@@ -79,7 +93,7 @@ static void majDecompte(lv_timer_t *) {
     lv_label_set_text(labelFin, T("En pause", "Paused"));
   } else if (clockGet(&t)) {
     uint32_t finS = t.tm_hour * 3600UL + t.tm_min * 60UL + t.tm_sec + s;
-    lv_label_set_text_fmt(labelFin, T("Sonne a %02lu:%02lu", "Rings at %02lu:%02lu"),
+    lv_label_set_text_fmt(labelFin, T("Sonne à %02lu:%02lu", "Rings at %02lu:%02lu"),
                           (unsigned long)((finS / 3600) % 24), (unsigned long)((finS / 60) % 60));
   } else {
     lv_label_set_text(labelFin, "");
@@ -103,25 +117,22 @@ static lv_obj_t *creerRouleau(lv_obj_t *parent, const char *opts, uint8_t sel, c
   lv_roller_set_options(r, opts, LV_ROLLER_MODE_INFINITE);
   lv_roller_set_visible_row_count(r, 3);
   lv_roller_set_selected(r, sel, LV_ANIM_OFF);
-  lv_obj_set_width(r, uiPx(40));            // 3 rouleaux + 2 ":" tiennent dans la carte
-  lv_obj_set_style_text_font(r, uiGabarit().titre, 0);
-  lv_obj_set_style_radius(r, uiPx(8), 0);
-  lv_obj_set_style_bg_color(r, lv_color_hex(COUL_CARTE_FOCUS), 0);
-  lv_obj_set_style_text_color(r, lv_color_hex(COUL_TEXTE_2), 0);
-  lv_obj_set_style_radius(r, uiPx(6), LV_PART_SELECTED);
-  lv_obj_set_style_bg_color(r, lv_color_mix(lv_color_white(), lv_color_hex(COUL_CARTE_FOCUS), 40),
-                            LV_PART_SELECTED);
+  lv_obj_set_width(r, uiPx(42));            // 3 rouleaux + 2 ":" tiennent sur la largeur
+  lv_obj_set_style_text_font(r, uiGabarit().grande, 0);
+  lv_obj_set_style_text_line_space(r, uiPx(6), 0);
+  lv_obj_set_style_bg_opa(r, LV_OPA_TRANSP, 0);              // Sur le noir, sans boîte
+  lv_obj_set_style_border_width(r, 0, 0);
+  lv_obj_set_style_text_color(r, lv_color_mix(lv_color_white(), lv_color_hex(COUL_FOND), 42), 0);
+  lv_obj_set_style_bg_opa(r, LV_OPA_TRANSP, LV_PART_SELECTED);
+  lv_obj_set_style_radius(r, uiPx(10), LV_PART_SELECTED);
   lv_obj_set_style_text_color(r, lv_color_hex(COUL_TEXTE), LV_PART_SELECTED);
-
-  // Cadre : toujours là (largeur constante), visible seulement quand le rouleau est sélectionné
-  lv_obj_set_style_border_width(r, uiPx(2), 0);
-  lv_obj_set_style_border_color(r, lv_color_hex(COUL_ACCENT), 0);
-  lv_obj_set_style_border_opa(r, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_opa(r, LV_OPA_COVER, LV_STATE_FOCUS_KEY);
   lv_obj_set_style_outline_width(r, 0, LV_STATE_FOCUS_KEY);
   lv_obj_set_style_outline_width(r, 0, LV_STATE_FOCUS_KEY | LV_STATE_EDITED);
-  // En réglage : la valeur centrale passe en accent
+  // Sélectionné : la valeur passe en accent ; en réglage : pastille d'accent, chiffres noirs
+  lv_obj_set_style_text_color(r, lv_color_hex(COUL_ACCENT), LV_PART_SELECTED | LV_STATE_FOCUS_KEY);
+  lv_obj_set_style_bg_opa(r, LV_OPA_COVER, LV_PART_SELECTED | LV_STATE_EDITED);
   lv_obj_set_style_bg_color(r, lv_color_hex(COUL_ACCENT), LV_PART_SELECTED | LV_STATE_EDITED);
+  lv_obj_set_style_text_color(r, lv_color_black(), LV_PART_SELECTED | LV_STATE_EDITED);
 
   lv_obj_t *u = lv_label_create(col);
   lv_label_set_text(u, unite);
@@ -133,10 +144,72 @@ static lv_obj_t *creerRouleau(lv_obj_t *parent, const char *opts, uint8_t sel, c
 static lv_obj_t *creerDeuxPoints(lv_obj_t *parent) {
   lv_obj_t *sep = lv_label_create(parent);
   lv_label_set_text(sep, ":");
-  lv_obj_set_style_text_font(sep, uiGabarit().titre, 0);
+  lv_obj_set_style_text_font(sep, uiGabarit().grande, 0);
   lv_obj_set_style_text_color(sep, lv_color_hex(COUL_TEXTE_2), 0);
-  lv_obj_set_style_pad_bottom(sep, uiPx(14), 0);     // Aligné sur les valeurs, pas sur les unités
+  lv_obj_set_style_pad_bottom(sep, uiPx(18), 0);     // Aligné sur les valeurs, pas sur les unités
   return sep;
+}
+
+// ---------- Grille de durées ----------
+static void demarrer(uint32_t secondes) {
+  regHeure = secondes / 3600;
+  regMin   = (secondes / 60) % 60;
+  regSec   = secondes % 60;
+  duree    = secondes * 1000UL;
+  fin      = millis() + duree;
+  etat     = EN_MARCHE;
+  perso    = false;
+  majAffichage();
+  majDecompte(nullptr);
+  lv_group_focus_obj(btnPrincipal);
+}
+
+static void presetCb(lv_event_t *e) {
+  uint8_t i = (uint8_t)(uintptr_t)lv_event_get_user_data(e);
+  if (i < NB_PRESETS) { demarrer(PRESETS[i]); return; }
+  perso = true;                               // Dernière case : réglage libre
+  lv_roller_set_selected(rollerHeure, regHeure, LV_ANIM_OFF);
+  lv_roller_set_selected(rollerMin,   regMin,   LV_ANIM_OFF);
+  lv_roller_set_selected(rollerSec,   regSec,   LV_ANIM_OFF);
+  majAffichage();
+  lv_group_focus_obj(rollerMin);
+}
+
+// Une case ronde : le nombre en grand, l'unité dessous en accent
+static lv_obj_t *creerPreset(lv_obj_t *parent, uint8_t i) {
+  const Gabarit &g = uiGabarit();
+  int32_t d = uiPx(g.paysage ? 50 : 46);
+  lv_obj_t *b = lv_button_create(parent);
+  lv_obj_remove_style_all(b);
+  lv_obj_set_size(b, d, d);
+  lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(b, lv_color_mix(lv_color_hex(COUL_ACCENT), lv_color_hex(COUL_FOND), 44), 0);
+  lv_obj_set_style_bg_color(b, lv_color_hex(COUL_ACCENT), LV_STATE_PRESSED);
+  lv_obj_set_style_outline_color(b, lv_color_hex(COUL_ACCENT), 0);
+  lv_obj_set_style_outline_width(b, uiPx(2), LV_STATE_FOCUS_KEY);
+  lv_obj_set_style_outline_pad(b, uiPx(2), LV_STATE_FOCUS_KEY);
+  lv_obj_set_flex_flow(b, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(b, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(b, -uiPx(3), 0);
+  lv_obj_add_event_cb(b, presetCb, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
+
+  lv_obj_t *n = lv_label_create(b);
+  lv_obj_t *u = lv_label_create(b);
+  lv_obj_set_style_text_color(n, lv_color_hex(COUL_TEXTE), 0);
+  lv_obj_set_style_text_color(u, lv_color_hex(COUL_ACCENT), 0);
+  lv_obj_set_style_text_font(u, g.mini, 0);
+  if (i < NB_PRESETS) {
+    uint16_t s = PRESETS[i];
+    lv_obj_set_style_text_font(n, g.titre, 0);
+    lv_label_set_text_fmt(n, "%u", s >= 3600 ? s / 3600 : s / 60);
+    lv_label_set_text(u, s >= 3600 ? "h" : "min");
+  } else {
+    lv_obj_set_style_text_font(n, g.texte, 0);
+    lv_label_set_text(n, LV_SYMBOL_EDIT);
+    lv_label_set_text(u, T("Perso", "Custom"));
+  }
+  return b;
 }
 
 // ---------- Boutons ----------
@@ -164,10 +237,17 @@ static void principalCb(lv_event_t *) {       // Démarrer / Pause / Reprendre
   majDecompte(nullptr);
 }
 
+static lv_obj_t *presetCourant() {             // La case de la dernière durée lancée
+  uint32_t s = regHeure * 3600UL + regMin * 60UL + regSec;
+  for (uint8_t i = 0; i < NB_PRESETS; i++) if (PRESETS[i] == s) return lv_obj_get_child(blocPresets, i);
+  return lv_obj_get_child(blocPresets, NB_PRESETS);
+}
+
 static void annulerCb(lv_event_t *) {
-  etat = ARRETE;
+  etat  = ARRETE;
+  perso = false;                              // Retour à la grille de durées
   majAffichage();
-  lv_group_focus_obj(btnPrincipal);           // Le bouton Annuler vient de disparaître
+  lv_group_focus_obj(presetCourant());        // Le bouton Annuler vient de disparaître
 }
 
 // ---------- Travail de fond : appelé en permanence, app ouverte ou non ----------
@@ -175,7 +255,7 @@ void minuteurFond() {
   if (etat == EN_MARCHE && restant() == 0) {
     etat = ARRETE;
     if (ecranOuvert) majAffichage();
-    uiAlerte(T("Termine !", "Done!"), T("Minuteur", "Timer"), true);
+    uiAlerte(T("Terminé !", "Done!"), T("Minuteur", "Timer"), true);
   }
 }
 
@@ -185,9 +265,22 @@ void minuteurCreate(lv_obj_t *contenu) {
 
   lv_obj_t *gauche, *droite;
   creerColonnes(contenu, &gauche, &droite);
+  colGauche = gauche;
+  colDroite = droite;
 
-  // --- Gauche : le réglage ou le décompte ---
-  lv_obj_t *heros = creerCadran(gauche);           // Directement sur le noir, pleine largeur
+  // --- La grille de durées, pleine largeur ---
+  blocPresets = lv_obj_create(contenu);
+  lv_obj_remove_style_all(blocPresets);
+  lv_obj_set_size(blocPresets, lv_pct(100), lv_pct(100));    // Rangées centrées dans la hauteur
+  lv_obj_set_flex_flow(blocPresets, LV_FLEX_FLOW_ROW_WRAP);
+  lv_obj_set_flex_align(blocPresets, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(blocPresets, uiPx(uiPaysage() ? 10 : 8), 0);
+  lv_obj_set_style_pad_ver(blocPresets, uiPx(6), 0);
+  lv_obj_remove_flag(blocPresets, LV_OBJ_FLAG_SCROLLABLE);
+  for (uint8_t i = 0; i <= NB_PRESETS; i++) creerPreset(blocPresets, i);
+
+  // --- Gauche : le réglage libre ou le décompte ---
+  heros = creerCadran(gauche);           // Directement sur le noir, pleine largeur
 
   // Mode réglage : trois rouleaux "h : min : s"
   blocReglage = creerRangeeVide(heros);
@@ -199,36 +292,28 @@ void minuteurCreate(lv_obj_t *contenu) {
   creerDeuxPoints(blocReglage);
   rollerSec = creerRouleau(blocReglage, options(optsMin, 60), regSec, "s");
 
-  // Mode décompte : le temps restant en grand + une barre qui se vide
-  blocDecompte = lv_obj_create(heros);
-  lv_obj_set_size(blocDecompte, lv_pct(100), LV_SIZE_CONTENT);
-  lv_obj_set_style_bg_opa(blocDecompte, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_width(blocDecompte, 0, 0);
-  lv_obj_set_style_pad_all(blocDecompte, 0, 0);
-  lv_obj_set_style_pad_row(blocDecompte, uiPx(6), 0);
-  lv_obj_set_scrollable(blocDecompte, false);
-  lv_obj_set_flex_flow(blocDecompte, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_flex_align(blocDecompte, LV_FLEX_ALIGN_START,
-                        LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  // Mode décompte : un anneau qui se vide, le temps restant et l'heure de fin au centre
+  lv_obj_t *dedans;
+  blocDecompte = creerAnneau(heros, uiPx(uiPaysage() ? 126 : 150), &dedans);
+  barreDecompte = blocDecompte;
 
-  labelDecompte = lv_label_create(blocDecompte);
-  lv_obj_set_style_text_font(labelDecompte, uiGabarit().geante, 0);
+  labelDecompte = lv_label_create(dedans);
+  lv_obj_set_style_text_font(labelDecompte, uiGabarit().chiffresAnneau, 0);
   lv_obj_set_style_text_color(labelDecompte, lv_color_hex(COUL_TEXTE), 0);
 
-  barreDecompte = creerProgression(blocDecompte);
-  lv_obj_set_width(barreDecompte, lv_pct(95));
-
-  labelFin = lv_label_create(blocDecompte);
-  lv_obj_set_style_text_color(labelFin, lv_color_hex(COUL_TEXTE_2), 0);
+  labelFin = lv_label_create(dedans);
+  lv_obj_set_style_text_font(labelFin, uiGabarit().mini, 0);
+  lv_obj_set_style_text_color(labelFin, lv_color_hex(COUL_ACCENT), 0);
 
   // --- Droite : les boutons ronds ---
-  lv_obj_t *rangee = creerRangeeBoutons(droite);
-  btnAnnuler   = creerBoutonRond(rangee, LV_SYMBOL_CLOSE, COUL_ROUGE, annulerCb);
-  btnPrincipal = creerBoutonRond(rangee, LV_SYMBOL_PLAY,  COUL_VERT,  principalCb);
+  rangeeBoutons = creerRangeeBoutons(droite);
+  btnAnnuler   = creerBoutonRond(rangeeBoutons, LV_SYMBOL_CLOSE, COUL_ROUGE, annulerCb);
+  btnPrincipal = creerBoutonRond(rangeeBoutons, LV_SYMBOL_PLAY,  COUL_VERT,  principalCb);
 
+  perso = false;                              // On rouvre toujours sur la grille
   majAffichage();
   majDecompte(nullptr);
-  lv_group_focus_obj(etat == ARRETE ? rollerMin : btnPrincipal);
+  lv_group_focus_obj(etat == ARRETE ? presetCourant() : btnPrincipal);
 
   timerMinuteur = lv_timer_create(majDecompte, 200, nullptr);
 }

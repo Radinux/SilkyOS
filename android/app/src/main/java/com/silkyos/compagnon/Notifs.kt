@@ -5,6 +5,7 @@ import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
@@ -47,6 +48,7 @@ class EcouteNotifs : NotificationListenerService() {
     @Volatile private var lien: LienBle? = null       // La connexion longue, quand elle est établie
     private var tacheLien: Job? = null
     @Volatile private var dernierEtat = ""
+    @Volatile private var clePochette = ""
 
     // ---------------------------------------------------------------- Notifications
 
@@ -175,6 +177,7 @@ class EcouteNotifs : NotificationListenerService() {
         pauseDepuis = if (enLecture()) 0L else (pauseDepuis.takeIf { it != 0L } ?: SystemClock.elapsedRealtime())
         if (musiqueActive() && enLecture()) demarrerLien()
         envoyerEtat()
+        envoyerPochette()
     }
 
     private fun envoyerEtat(force: Boolean = false) {
@@ -184,6 +187,37 @@ class EcouteNotifs : NotificationListenerService() {
         dernierEtat = etat
         Log.d(TAG, "etat -> $etat")
         portee.launch { gatt.withLock { runCatching { if (l.connecte) l.envoyer(etat) }.onFailure { Log.w(TAG, "envoi etat", it) } } }
+    }
+
+    /** La pochette du morceau, si l'app en donne une : carrée, 88 px, en JPEG. */
+    private fun envoyerPochette(force: Boolean = false) {
+        val l = lien ?: return
+        val m = controleur?.metadata
+        val image = m?.let {
+            it.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: it.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: it.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        }
+        val cle = if (image == null) "-"
+        // Pas l'identité du Bitmap : Android en donne une nouvelle copie à chaque mise à jour
+        else "${m.getString(MediaMetadata.METADATA_KEY_TITLE)}|${m.getString(MediaMetadata.METADATA_KEY_ARTIST)}|" +
+            "${m.getString(MediaMetadata.METADATA_KEY_ALBUM)}|${image.width}x${image.height}"
+        if (!force && cle == clePochette) return
+        clePochette = cle
+        portee.launch {
+            val jpeg = image?.let { runCatching { enJpeg(it) }.onFailure { e -> Log.w(TAG, "pochette", e) }.getOrNull() }
+            val lignes = Protocole.pochette(jpeg)
+            Log.d(TAG, "pochette -> ${jpeg?.size ?: 0} octets, ${lignes.size} morceaux")
+            gatt.withLock { runCatching { if (l.connecte) lignes.forEach { l.envoyer(it) } } }
+        }
+    }
+
+    private fun enJpeg(source: Bitmap): ByteArray {
+        val b = if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
+        val cote = minOf(b.width, b.height)
+        val carre = Bitmap.createBitmap(b, (b.width - cote) / 2, (b.height - cote) / 2, cote, cote)
+        val petit = Bitmap.createScaledBitmap(carre, Protocole.POCHETTE_COTE, Protocole.POCHETTE_COTE, true)
+        return java.io.ByteArrayOutputStream().also { petit.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
     }
 
     /** La connexion longue : se reconnecte si SilkyOS s'éloigne, s'arrête quand la musique s'arrête. */
@@ -198,6 +232,7 @@ class EcouteNotifs : NotificationListenerService() {
                     lienMusique = true
                     Log.d(TAG, "lien musique etabli")
                     envoyerEtat(force = true)
+                    envoyerPochette(force = true)
                     while (isActive && l.connecte && musiqueActive()) {
                         val o = l.prochain(1_000) ?: continue
                         Log.d(TAG, "recu $o")

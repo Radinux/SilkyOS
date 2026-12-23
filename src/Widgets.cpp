@@ -1,3 +1,4 @@
+#include <string.h>
 #include "Widgets.h"
 #include "Theme.h"
 #include "Ui.h"
@@ -147,7 +148,9 @@ lv_obj_t *creerJauge(lv_obj_t *parent, const char *nom, lv_obj_t **labelValeur) 
   lv_obj_set_style_text_align(*labelValeur, LV_TEXT_ALIGN_RIGHT, 0);
 
   lv_obj_t *barre = lv_bar_create(carte);
-  lv_obj_set_size(barre, lv_pct(100), uiPx(8));
+  lv_obj_set_size(barre, lv_pct(100), uiPx(5));
+  lv_obj_set_style_radius(barre, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_radius(barre, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
   lv_obj_set_style_bg_color(barre, lv_color_hex(COUL_CARTE_FOCUS), 0);
   lv_obj_set_style_bg_color(barre, lv_color_hex(COUL_ACCENT), LV_PART_INDICATOR);
   return barre;
@@ -196,7 +199,7 @@ lv_obj_t *creerDropdown(lv_obj_t *parent, const char *nom,
   lv_obj_set_style_bg_color(dd, lv_color_hex(COUL_CARTE_FOCUS), 0);
   lv_obj_set_style_border_width(dd, 0, 0);
   lv_obj_set_style_shadow_width(dd, 0, 0);
-  lv_obj_set_style_radius(dd, uiPx(8), 0);
+  lv_obj_set_style_radius(dd, LV_RADIUS_CIRCLE, 0);      // Pilule
   lv_obj_set_style_pad_hor(dd, uiPx(6), 0);
   lv_obj_set_style_pad_ver(dd, uiPx(4), 0);
 
@@ -270,12 +273,43 @@ lv_obj_t *creerCadran(lv_obj_t *parent) {
   return c;
 }
 
+lv_obj_t *creerAnneau(lv_obj_t *parent, int32_t diametre, lv_obj_t **interieur) {
+  lv_obj_t *arc = lv_arc_create(parent);
+  lv_obj_set_size(arc, diametre, diametre);
+  lv_arc_set_rotation(arc, 270);                     // Départ en haut, comme une aiguille
+  lv_arc_set_bg_angles(arc, 0, 360);
+  lv_arc_set_range(arc, 0, 1000);
+  lv_arc_set_value(arc, 0);
+  lv_obj_remove_flag(arc, LV_OBJ_FLAG_CLICKABLE);    // Affichage seulement
+  lv_group_remove_obj(arc);
+  lv_obj_set_style_opa(arc, LV_OPA_TRANSP, LV_PART_KNOB);
+  lv_obj_set_style_pad_all(arc, 0, LV_PART_KNOB);
+  int32_t ep = uiPx(6);
+  lv_obj_set_style_arc_width(arc, ep, LV_PART_MAIN);
+  lv_obj_set_style_arc_width(arc, ep, LV_PART_INDICATOR);
+  lv_obj_set_style_arc_color(arc, lv_color_hex(COUL_CARTE_FOCUS), LV_PART_MAIN);
+  lv_obj_set_style_arc_color(arc, lv_color_hex(COUL_ACCENT), LV_PART_INDICATOR);
+  lv_obj_set_style_arc_rounded(arc, true, LV_PART_INDICATOR);
+  lv_obj_set_style_anim_duration(arc, 0, 0);
+
+  lv_obj_t *c = lv_obj_create(arc);
+  lv_obj_remove_style_all(c);
+  lv_obj_set_size(c, diametre - 4 * ep, LV_SIZE_CONTENT);
+  lv_obj_center(c);
+  lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_remove_flag(c, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+  *interieur = c;
+  return arc;
+}
+
 lv_obj_t *creerProgression(lv_obj_t *parent) {
   lv_obj_t *b = lv_bar_create(parent);
-  lv_obj_set_size(b, lv_pct(100), uiPx(4));
+  lv_obj_set_size(b, lv_pct(100), uiPx(3));
   lv_bar_set_range(b, 0, 1000);
-  lv_obj_set_style_radius(b, uiPx(2), 0);
-  lv_obj_set_style_radius(b, uiPx(2), LV_PART_INDICATOR);
+  lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
   lv_obj_set_style_bg_color(b, lv_color_hex(COUL_CARTE_FOCUS), 0);
   lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(b, lv_color_hex(COUL_ACCENT), LV_PART_INDICATOR);
@@ -288,9 +322,9 @@ lv_obj_t *creerSection(lv_obj_t *parent, const char *titre) {
   lv_label_set_text(l, titre);
   lv_obj_set_width(l, lv_pct(100));
   lv_obj_set_style_text_font(l, uiGabarit().mini, 0);
-  lv_obj_set_style_text_color(l, lv_color_hex(COUL_TEXTE_2), 0);
-  lv_obj_set_style_pad_left(l, uiPx(4), 0);
-  lv_obj_set_style_pad_top(l, uiPx(6), 0);
+  lv_obj_set_style_text_color(l, lv_color_hex(COUL_ACCENT), 0);   // Comme sur une montre : l'accent
+  lv_obj_set_style_pad_left(l, uiPx(8), 0);
+  lv_obj_set_style_pad_top(l, uiPx(10), 0);
   lv_obj_set_style_margin_bottom(l, -uiPx(4), 0);   // Collé au groupe qu'il annonce
   return l;
 }
@@ -311,17 +345,19 @@ lv_obj_t *creerRangeeBoutons(lv_obj_t *parent) {
 
 void boutonRondSet(lv_obj_t *btn, const char *texte, uint32_t couleur) {
   lv_color_t c = lv_color_hex(couleur);
-  lv_obj_set_style_bg_color(btn, lv_color_mix(c, lv_color_hex(COUL_FOND), 70), 0);   // ~27 %
+  lv_obj_set_style_bg_color(btn, lv_color_mix(c, lv_color_hex(COUL_FOND), 56), 0);   // ~22 %
   lv_obj_set_style_bg_color(btn, lv_color_mix(c, lv_color_hex(COUL_FOND), 120), LV_STATE_PRESSED);
   lv_obj_set_style_outline_color(btn, c, LV_STATE_FOCUS_KEY);
   lv_obj_set_style_outline_color(btn, c, LV_STATE_FOCUSED);
   lv_obj_t *label = lv_obj_get_child(btn, 0);
   lv_label_set_text(label, texte);
+  // Le triangle "lecture" est centré sur sa boîte, pas sur son centre visuel : on le pousse à droite
+  lv_obj_set_style_translate_x(label, strcmp(texte, LV_SYMBOL_PLAY) == 0 ? uiPx(2) : 0, 0);
   lv_obj_set_style_text_color(label, c, 0);
 }
 
 lv_obj_t *creerBoutonRond(lv_obj_t *parent, const char *texte, uint32_t couleur, lv_event_cb_t cb) {
-  int32_t d = uiPx(54);
+  int32_t d = uiPx(56);
   lv_obj_t *btn = lv_button_create(parent);
   lv_obj_remove_style_all(btn);                     // Ni ombre ni contour du thème
   lv_obj_set_size(btn, d, d);
@@ -352,7 +388,7 @@ void rendreConsultable(lv_obj_t *obj) {
   // Sans surbrillance : filet gardé mais transparent, fond du repos
   const lv_style_selector_t etats[] = { LV_STATE_FOCUSED, LV_STATE_FOCUS_KEY };
   for (lv_style_selector_t s : etats) {
-    lv_obj_set_style_border_opa(obj, LV_OPA_TRANSP, s);
+    lv_obj_set_style_border_opa(obj, LV_OPA_TRANSP, s);          // Pas d'anneau
     lv_obj_set_style_bg_color(obj, lv_color_hex(COUL_CARTE), s);
   }
 }
@@ -387,4 +423,20 @@ void creerColonnes(lv_obj_t *contenu, lv_obj_t **gauche, lv_obj_t **droite) {
 
   *gauche = creerColonne(contenu, 11);         // 11 / 20 ≈ 55 %
   *droite = creerColonne(contenu, 9);          //  9 / 20 ≈ 45 %
+}
+void styleMessageJeu(lv_obj_t *l, uint32_t couleur) {
+  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_set_style_text_font(l, uiGabarit().texte, 0);
+  lv_obj_set_style_text_color(l, lv_color_hex(COUL_TEXTE), 0);
+  lv_obj_set_style_text_line_space(l, uiPx(4), 0);
+  lv_obj_set_style_bg_color(l, lv_color_mix(lv_color_hex(couleur), lv_color_black(), 40), 0);
+  lv_obj_set_style_bg_opa(l, LV_OPA_90, 0);
+  lv_obj_set_style_border_color(l, lv_color_hex(couleur), 0);
+  lv_obj_set_style_border_width(l, uiPx(2), 0);
+  lv_obj_set_style_pad_hor(l, uiPx(6), 0);
+  lv_obj_set_style_pad_ver(l, uiPx(12), 0);
+  lv_obj_set_style_radius(l, uiPx(22), 0);
+  lv_obj_set_width(l, lv_pct(94));                  // Largeur fixe : passe à la ligne sans déborder
+  lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+  lv_obj_set_height(l, LV_SIZE_CONTENT);
 }

@@ -30,7 +30,7 @@ static uint32_t tempsTotal() {
 static void majTemps(lv_timer_t *) {
   uint32_t t = tempsTotal();
 
-  // Le gros label (48 px) ne change que toutes les secondes : on ne le redessine qu'alors
+  // Le gros label (52 px) ne change que toutes les secondes : on ne le redessine qu'alors
   uint32_t sec = t / 1000;
   if (sec != derniereSec) {
     derniereSec = sec;
@@ -39,7 +39,7 @@ static void majTemps(lv_timer_t *) {
     lv_label_set_text_fmt(labelTemps, "%02lu:%02lu", (unsigned long)min, (unsigned long)(sec % 60));
   }
   lv_label_set_text_fmt(labelCs, ".%02lu", (unsigned long)((t / 10) % 100));
-  lv_bar_set_value(barreSec, (t % 60000) / 60, LV_ANIM_OFF);    // Un tour de ligne par minute
+  lv_arc_set_value(barreSec, (t % 60000) / 60);                  // Un tour d'anneau par minute
 }
 
 static void majBoutons() {
@@ -113,18 +113,16 @@ void chronoCreate(lv_obj_t *contenu) {
   lv_obj_t *gauche, *droite;
   creerColonnes(contenu, &gauche, &droite);
 
-  // --- Gauche : le cadran ---
+  // --- Gauche : l'anneau des secondes, le temps au centre ---
   lv_obj_t *cadran = creerCadran(gauche);
+  lv_obj_t *dedans;
+  barreSec = creerAnneau(cadran, uiPx(uiPaysage() ? 126 : 150), &dedans);
 
-  labelTemps = lv_label_create(cadran);
-  lv_obj_set_style_text_font(labelTemps, uiGabarit().geante, 0);
+  labelTemps = lv_label_create(dedans);
+  lv_obj_set_style_text_font(labelTemps, uiGabarit().chiffresAnneau, 0);
   lv_obj_set_style_text_color(labelTemps, lv_color_hex(COUL_TEXTE), 0);
 
-  barreSec = creerProgression(cadran);
-  lv_obj_set_style_margin_hor(barreSec, uiPx(4), 0);
-  lv_obj_set_width(barreSec, lv_pct(95));
-
-  labelCs = lv_label_create(cadran);
+  labelCs = lv_label_create(dedans);
   lv_obj_set_style_text_font(labelCs, uiGabarit().titre, 0);
   lv_obj_set_style_text_color(labelCs, lv_color_hex(COUL_ACCENT), 0);
 

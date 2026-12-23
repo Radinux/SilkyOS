@@ -15,6 +15,12 @@ struct EtatMusique {
   char     artiste[48];
 };
 
+// Pochette : JPEG carré de MUSIQUE_POCHETTE_COTE px envoyé par le téléphone
+static const int    MUSIQUE_POCHETTE_COTE = 88;
+static const size_t MUSIQUE_POCHETTE_MAX  = 24 * 1024;
+// Copie la dernière pochette dans dest si elle a changé depuis "version" (taille 0 : aucune)
+bool musiquePochette(uint32_t &version, uint8_t *dest, size_t max, size_t &taille);
+
 void musiqueEtat(EtatMusique &e);         // Copie de l'état reçu (n'importe quelle tâche)
 void musiqueCommande(MusiqueCmd c);       // Envoyée au téléphone par la tâche Bluetooth
 

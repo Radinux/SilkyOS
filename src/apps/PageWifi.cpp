@@ -44,7 +44,7 @@ void wifiPageCreate(lv_obj_t *contenu) {
   lv_obj_set_style_text_font(labelStatut, uiGabarit().titre, 0);
 
   // --- Détails ---
-  labelSsid   = creerInfo(contenu, T("Reseau", "Network"));
+  labelSsid   = creerInfo(contenu, T("Réseau", "Network"));
   labelIp     = creerInfo(contenu, T("Adresse IP", "IP address"));
   barreSignal = creerJauge(contenu, "Signal", &labelRssi);
   lv_bar_set_range(barreSignal, -90, -40);

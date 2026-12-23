@@ -42,7 +42,7 @@ void setup() {
   uiInit();             // Démarrage puis launcher
 
   if (rollbackEffectue()) {
-    uiAlerte("Mise a jour annulee", "Ancien firmware restaure");
+    uiAlerte("Mise à jour annulée", "Ancien firmware restauré");
   }
 }
 

@@ -3,6 +3,7 @@
 #include <NimBLEHIDDevice.h>
 #include <ArduinoJson.h>
 #include <sys/time.h>
+#include <mbedtls/base64.h>
 #include <string>
 #include "Battery.h"
 #include "Bluetooth.h"
@@ -30,6 +31,7 @@
 //    {"t":"notif","app":"..","titre":"..","texte":".."}      Notification du téléphone (bandeau)
 //    {"t":"musique","present":1,"lecture":1,"vol":60,
 //     "app":"..","titre":"..","artiste":".."}  Musique du téléphone (present 0 : plus rien)
+//    {"t":"pochette","n":3,"i":0,"d":"<base64>"}  Pochette (JPEG 88 px) en n morceaux ; n 0 : aucune
 //  Après une modification des villes, SilkyOS renvoie "info" (la liste à jour).
 //
 //  SilkyOS -> téléphone (notifications sur TX) :
@@ -58,6 +60,13 @@ static volatile uint32_t derniereInfo = 0;
 static portMUX_TYPE verrouMusique = portMUX_INITIALIZER_UNLOCKED;
 static EtatMusique  musique = {};
 static QueueHandle_t fileCmd = nullptr;                    // Commandes de l'UI, envoyées par la tâche réseau
+
+// Pochette : assemblée morceau par morceau (tâche réseau), puis recopiée pour l'UI
+static uint8_t          *pochetteRecue = nullptr, *pochetteFinie = nullptr;   // PSRAM
+static size_t            pochetteRecueTaille = 0, pochetteFinieTaille = 0;
+static bool              pochetteRecueOk = false;
+static uint32_t          pochetteVersion = 0;
+static SemaphoreHandle_t verrouPochette = nullptr;
 
 // Télécommande HID (comme les boutons d'un casque) : une fois SilkyOS associé dans les réglages
 // Bluetooth du téléphone, Android envoie lecture/pause, suivant... au lecteur actif, quel qu'il soit
@@ -208,21 +217,35 @@ static void envoyerInfo() {
 }
 
 // ================= Décodage (tâche réseau) =================
-// Nos polices n'ont pas d'accents : "Pont-à-Mousson" devient "Pont-a-Mousson".
-// L'app les retire déjà : ceci n'est qu'une sécurité.
+// Copie un texte UTF-8 en ne gardant que ce que nos polices savent dessiner (latin avec
+// accents, guillemets, €…) et sans couper un caractère en deux. Le reste (emoji…) saute.
+static bool dessinable(uint32_t c) {
+  if (c == '\n' || (c >= 0x20 && c <= 0x7E) || (c >= 0xA0 && c <= 0xFF)) return true;
+  static const uint16_t EN_PLUS[] = { 0x152, 0x153, 0x178, 0x2013, 0x2014, 0x2018, 0x2019,
+                                      0x201C, 0x201D, 0x2022, 0x2026, 0x20AC };
+  for (uint16_t e : EN_PLUS) if (c == e) return true;
+  return false;
+}
+
 static void sansAccents(char *dest, const char *src, size_t taille) {
-  static const char MAJ[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYPs";   // Lettres Unicode 0xC0 à 0xDF
-  static const char MIN[] = "aaaaaaaceeeeiiiidnooooo/ouuuuypy";   // Lettres Unicode 0xE0 à 0xFF
+  const uint8_t *p = (const uint8_t *)src;
   size_t n = 0;
-  while (*src && n < taille - 1) {
-    uint8_t c = (uint8_t)*src++;
-    if (c == 0xC3 && *src) {                   // En UTF-8, les lettres accentuées commencent par 0xC3
-      uint8_t s = (uint8_t)*src++;
-      if (s >= 0x80 && s <= 0x9F)      dest[n++] = MAJ[s - 0x80];
-      else if (s >= 0xA0 && s <= 0xBF) dest[n++] = MIN[s - 0xA0];
-    } else if (c < 0x80) {
-      dest[n++] = c;                           // Caractère ASCII normal
+  while (*p) {
+    uint32_t c; int lg;
+    if (*p < 0x80)                { c = *p;          lg = 1; }
+    else if ((*p & 0xE0) == 0xC0) { c = *p & 0x1F;   lg = 2; }
+    else if ((*p & 0xF0) == 0xE0) { c = *p & 0x0F;   lg = 3; }
+    else if ((*p & 0xF8) == 0xF0) { c = *p & 0x07;   lg = 4; }
+    else { p++; continue; }                     // Octet invalide
+    int k = 1;
+    for (; k < lg && (p[k] & 0xC0) == 0x80; k++) c = (c << 6) | (p[k] & 0x3F);
+    if (k < lg) { p += k; continue; }           // Caractère tronqué
+    if (dessinable(c)) {
+      if (n + lg > taille - 1) break;
+      memcpy(dest + n, p, lg);
+      n += lg;
     }
+    p += lg;
   }
   dest[n] = '\0';
 }
@@ -308,6 +331,51 @@ static void traiterMusique(JsonDocument &doc) {
   portEXIT_CRITICAL(&verrouMusique);
 }
 
+static void traiterPochette(JsonDocument &doc) {
+  if (!pochetteRecue || !verrouPochette) return;
+  int n = doc["n"] | 0, i = doc["i"] | 0;
+  if (n <= 0) {                                // Ce morceau n'a pas de pochette
+    xSemaphoreTake(verrouPochette, portMAX_DELAY);
+    pochetteFinieTaille = 0;
+    pochetteVersion++;
+    xSemaphoreGive(verrouPochette);
+    return;
+  }
+  if (i == 0) { pochetteRecueTaille = 0; pochetteRecueOk = true; }
+  if (!pochetteRecueOk) return;                // Un morceau perdu : on attend la suivante
+
+  const char *d = doc["d"] | "";
+  size_t ecrit = 0;
+  if (mbedtls_base64_decode(pochetteRecue + pochetteRecueTaille, MUSIQUE_POCHETTE_MAX - pochetteRecueTaille,
+                            &ecrit, (const unsigned char *)d, strlen(d)) != 0) {
+    pochetteRecueOk = false;
+    return;
+  }
+  pochetteRecueTaille += ecrit;
+  if (i == n - 1) {
+    xSemaphoreTake(verrouPochette, portMAX_DELAY);
+    memcpy(pochetteFinie, pochetteRecue, pochetteRecueTaille);
+    pochetteFinieTaille = pochetteRecueTaille;
+    pochetteVersion++;
+    xSemaphoreGive(verrouPochette);
+    pochetteRecueOk = false;
+  }
+}
+
+bool musiquePochette(uint32_t &version, uint8_t *dest, size_t max, size_t &taille) {
+  if (!verrouPochette) return false;
+  bool change = false;
+  xSemaphoreTake(verrouPochette, portMAX_DELAY);
+  if (pochetteVersion != version) {
+    version = pochetteVersion;
+    taille  = min(pochetteFinieTaille, max);
+    memcpy(dest, pochetteFinie, taille);
+    change  = true;
+  }
+  xSemaphoreGive(verrouPochette);
+  return change;
+}
+
 void musiqueEtat(EtatMusique &e) {
   portENTER_CRITICAL(&verrouMusique);
   e = musique;
@@ -341,6 +409,7 @@ static void traiterLigne(char *ligne) {
   else if (strcmp(type, "ville-")  == 0) traiterVille(doc, '-');
   else if (strcmp(type, "ville1")  == 0) traiterVille(doc, '1');
   else if (strcmp(type, "musique") == 0) traiterMusique(doc);
+  else if (strcmp(type, "pochette") == 0) traiterPochette(doc);
   else if (strcmp(type, "notif")   == 0) uiNotifier(doc["app"] | "", doc["titre"] | "", doc["texte"] | "");
   else Serial.printf("[BT] Message \"%s\" inconnu\n", type);
 }
@@ -349,6 +418,9 @@ static void traiterLigne(char *ligne) {
 void btInit() {
   fileLignes = xQueueCreate(16, sizeof(char *));
   fileCmd    = xQueueCreate(8, sizeof(MusiqueCmd));
+  pochetteRecue  = (uint8_t *)heap_caps_malloc(MUSIQUE_POCHETTE_MAX, MALLOC_CAP_SPIRAM);
+  pochetteFinie  = (uint8_t *)heap_caps_malloc(MUSIQUE_POCHETTE_MAX, MALLOC_CAP_SPIRAM);
+  verrouPochette = xSemaphoreCreateMutex();
 
   NimBLEDevice::init(NOM_BLE);
   NimBLEDevice::setMTU(247);                   // On propose de gros paquets : moins de découpage

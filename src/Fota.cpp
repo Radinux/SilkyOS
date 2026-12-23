@@ -50,7 +50,7 @@ static void installer(const String &url) {
     rollbackArmer();                         // Le prochain démarrage sera à l'essai
     netOtaSignaler(OTA_REUSSI, 100);
     Serial.println("[FOTA] Installation reussie, redemarrage...");
-    delay(2000);                             // Le temps de voir "Redemarrage..." à l'écran
+    delay(2000);                             // Le temps de voir "Redémarrage…" à l'écran
     ESP.restart();
   } else {
     Serial.printf("[FOTA] Echec : %s\n", httpUpdate.getLastErrorString().c_str());

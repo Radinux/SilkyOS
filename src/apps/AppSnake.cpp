@@ -4,6 +4,7 @@
 #include <esp_heap_caps.h>
 #include "../App.h"
 #include "../Ui.h"
+#include "../Widgets.h"
 #include "../Lvgl.h"
 #include "../Theme.h"
 
@@ -239,12 +240,7 @@ void snakeCreate(lv_obj_t *contenu) {
 
   // Message par-dessus le plateau
   labelMessage = lv_label_create(canvas);
-  lv_obj_set_style_text_align(labelMessage, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_style_text_color(labelMessage, lv_color_hex(COUL_TEXTE), 0);
-  lv_obj_set_style_bg_color(labelMessage, lv_color_hex(COUL_FOND), 0);
-  lv_obj_set_style_bg_opa(labelMessage, LV_OPA_80, 0);
-  lv_obj_set_style_pad_all(labelMessage, uiPx(8), 0);
-  lv_obj_set_style_radius(labelMessage, uiPx(8), 0);
+  styleMessageJeu(labelMessage, 0x30D158);
   lv_obj_center(labelMessage);
 
   lvglCaptureEncodeur(true);              // L'encodeur est à nous !

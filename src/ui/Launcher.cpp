@@ -61,20 +61,27 @@ static lv_obj_t *creerLigneApp(lv_obj_t *parent, uint8_t i) {
   lv_obj_t *btn = lv_button_create(parent);
   lv_obj_set_size(btn, lv_pct(100), LV_SIZE_CONTENT);
   themeCarte(btn);
+  // Style montre : pas de carte au repos, juste l'icône et le nom sur le noir.
+  // La ligne sélectionnée s'allume (fond + anneau d'accent, voir themeCarte).
+  lv_obj_set_style_bg_opa(btn, LV_OPA_TRANSP, 0);
+  lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_STATE_FOCUSED);
+  lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, LV_STATE_FOCUS_KEY);
+  lv_obj_set_style_radius(btn, LV_RADIUS_CIRCLE, 0);     // Pilule
+  lv_obj_set_style_pad_left(btn, uiPx(6), 0);
+  lv_obj_set_style_pad_ver(btn, uiPx(6), 0);
   lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_START,
                         LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(btn, uiPx(10), 0);
+  lv_obj_set_style_pad_column(btn, uiPx(12), 0);
 
-  creerPastille(btn, i, uiPx(30), uiPx(8), uiGabarit().icone, false);
+  creerPastille(btn, i, uiPx(38), LV_RADIUS_CIRCLE, uiGabarit().icone, false);
 
   lv_obj_t *nom = lv_label_create(btn);
   lv_label_set_text(nom, appNom(i));
-  lv_obj_set_flex_grow(nom, 1);                  // Pousse le chevron à droite
-
-  lv_obj_t *chevron = lv_label_create(btn);
-  lv_label_set_text(chevron, LV_SYMBOL_RIGHT);
-  lv_obj_set_style_text_color(chevron, lv_color_hex(COUL_TEXTE_2), 0);
+  lv_obj_set_style_text_font(nom, uiGabarit().titre, 0);
+  lv_obj_set_flex_grow(nom, 1);
+  lv_label_set_long_mode(nom, LV_LABEL_LONG_MODE_DOTS);
+  lv_obj_set_width(nom, 1);
   return btn;
 }
 
@@ -88,7 +95,7 @@ static lv_obj_t *creerTuileApp(lv_obj_t *parent, uint8_t i) {
   lv_obj_set_style_shadow_width(btn, 0, 0);
   lv_obj_set_style_border_width(btn, uiPx(2), 0);
   lv_obj_set_style_border_opa(btn, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_radius(btn, uiPx(14), 0);
+  lv_obj_set_style_radius(btn, uiPx(18), 0);
   lv_obj_set_style_pad_ver(btn, uiPx(8), 0);
   lv_obj_set_style_pad_hor(btn, uiPx(2), 0);
   lv_obj_set_style_pad_row(btn, uiPx(6), 0);
@@ -110,7 +117,7 @@ static lv_obj_t *creerTuileApp(lv_obj_t *parent, uint8_t i) {
   lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_START,
                         LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
-  creerPastille(btn, i, uiPx(48), uiPx(14), uiGabarit().iconeGrande, true);
+  creerPastille(btn, i, uiPx(52), LV_RADIUS_CIRCLE, uiGabarit().iconeGrande, true);
 
   lv_obj_t *nom = lv_label_create(btn);
   lv_label_set_text(nom, appNom(i));
@@ -189,7 +196,7 @@ static void majRoue() {
 
     int32_t taille = pMin + (pMax - pMin) * proche / 255;
     lv_obj_set_size(pastille, taille, taille);
-    lv_obj_set_style_radius(pastille, taille * 3 / 10, 0);
+    lv_obj_set_style_radius(pastille, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(pastille,
         lv_color_mix(lv_color_hex(apps[i].couleur), lv_color_hex(COUL_FOND), eclat), 0);
     lv_obj_set_style_text_color(icone, lv_color_mix(lv_color_white(), lv_color_hex(COUL_FOND), eclat), 0);
@@ -287,7 +294,7 @@ static lv_obj_t *creerCaseRoue(lv_obj_t *parent, uint8_t i, bool pay) {
   lv_obj_set_style_pad_column(btn, uiPx(10), 0);
   if (!pay) lv_obj_set_style_pad_left(btn, uiPx(12), 0);
 
-  creerPastille(btn, i, uiPx(PASTILLE), uiPx(12), uiGabarit().icone, false);
+  creerPastille(btn, i, uiPx(PASTILLE), LV_RADIUS_CIRCLE, uiGabarit().icone, false);
 
   if (!pay) {                                // Paysage : le nom est affiché une seule fois, dessous
     lv_obj_t *nom = lv_label_create(btn);
@@ -416,6 +423,8 @@ void launcherAfficher(int8_t selection, lv_screen_load_anim_t anim) {
     lv_obj_set_style_pad_column(contenu, uiPx(6), 0);
     lv_obj_set_style_pad_row(contenu, uiPx(8), 0);
   }
+
+  if (!grille) lv_obj_set_style_pad_row(contenu, uiPx(2), 0);   // Lignes sans carte : resserrées
 
   for (uint8_t i = 0; i < NB_APPS; i++) {
     lv_obj_t *btn = grille ? creerTuileApp(contenu, i) : creerLigneApp(contenu, i);

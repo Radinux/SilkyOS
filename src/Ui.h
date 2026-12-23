@@ -34,6 +34,11 @@ struct Gabarit {
   const lv_font_t *geante;        // Heure, chrono, température   (48)
   const lv_font_t *icone;         // Icônes dans le texte         (20)
   const lv_font_t *iconeGrande;   // Icônes vedettes              (32)
+  // Grands chiffres fins (Inter Display Light, chiffres de même largeur) : 0-9 : - et peu d'autres
+  const lv_font_t *chiffres;      // Heure de l'horloge           (96, "0123456789:-" seulement)
+  const lv_font_t *chiffresMoyens;// Température                  (64)
+  const lv_font_t *chiffresPetits;// Minuteur, veille             (52)
+  const lv_font_t *chiffresAnneau;// Dans un anneau (chrono...)   (40)
 };
 const Gabarit &uiGabarit();       // Recalculé tout seul quand la résolution change
 int32_t uiPx(int32_t v);          // v pixels "de référence" → pixels réels

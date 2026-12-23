@@ -94,110 +94,24 @@ static lv_obj_t *boite(lv_obj_t *parent, lv_flex_flow_t sens) {
 }
 
 // =====================================================================
-//  La carte vedette : nom, icône + température en grand, ciel, min / max / pluie.
-//  Fond en dégradé, de la couleur du temps vers celle des cartes.
-// =====================================================================
-struct Vedette {
-  lv_obj_t *carte, *nom, *icone, *temp, *unite, *desc, *min, *max, *pluie;
-};
-
-static Vedette creerVedette(lv_obj_t *parent) {
-  Vedette v;
-  const Gabarit &g = uiGabarit();
-
-  v.carte = boite(parent, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_width(v.carte, lv_pct(100));
-  lv_obj_set_style_radius(v.carte, uiPx(12), 0);
-  lv_obj_set_style_bg_opa(v.carte, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(v.carte, lv_color_hex(COUL_CARTE), 0);
-  lv_obj_set_style_bg_grad_color(v.carte, lv_color_hex(COUL_CARTE), 0);
-  lv_obj_set_style_bg_grad_dir(v.carte, LV_GRAD_DIR_VER, 0);
-  lv_obj_set_style_pad_hor(v.carte, uiPx(8), 0);
-  lv_obj_set_style_pad_ver(v.carte, uiPx(6), 0);
-  lv_obj_set_style_pad_row(v.carte, 0, 0);
-
-  v.nom = etiquette(v.carte, g.texte, lv_color_hex(COUL_TEXTE));
-  lv_obj_set_width(v.nom, lv_pct(100));
-  lv_obj_set_style_text_align(v.nom, LV_TEXT_ALIGN_CENTER, 0);
-  uneLigne(v.nom, g.texte);
-
-  // Icône et température côte à côte, le "C" en petit et en haut, façon exposant
-  lv_obj_t *rangee = boite(v.carte, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(rangee, uiPx(4), 0);
-  v.icone = etiquette(rangee, g.iconeGrande, lv_color_hex(COUL_TEXTE));
-  v.temp  = etiquette(rangee, g.geante, lv_color_hex(COUL_TEXTE));
-  v.unite = etiquette(rangee, g.titre, lv_color_hex(COUL_TEXTE_2));
-  lv_label_set_text(v.unite, "C");
-  lv_obj_set_style_pad_bottom(v.unite, uiPx(16), 0);
-
-  v.desc = etiquette(v.carte, g.texte, lv_color_hex(COUL_TEXTE));
-  lv_obj_set_width(v.desc, lv_pct(100));
-  lv_obj_set_style_text_align(v.desc, LV_TEXT_ALIGN_CENTER, 0);
-  uneLigne(v.desc, g.texte);
-
-  // Min, max, pluie : chacun sa couleur
-  lv_obj_t *bas = boite(v.carte, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(bas, uiPx(8), 0);
-  lv_obj_set_style_pad_top(bas, uiPx(2), 0);
-  v.min = etiquette(bas, g.mini, vif(COUL_FROID));
-  v.max = etiquette(bas, g.mini, vif(COUL_CHAUD));
-  lv_obj_t *pluie = boite(bas, LV_FLEX_FLOW_ROW);
-  lv_obj_set_style_pad_column(pluie, uiPx(1), 0);
-  lv_obj_t *goutte = etiquette(pluie, g.mini, vif(COUL_EAU));
-  lv_label_set_text(goutte, LV_SYMBOL_TINT);
-  v.pluie = etiquette(pluie, g.mini, vif(COUL_EAU));
-  return v;
-}
-
-static void majVedette(Vedette &v, const char *nom, const Meteo *m) {
-  lv_label_set_text(v.nom, nom);
-  if (!m) {
-    lv_label_set_text(v.icone, "");
-    lv_label_set_text(v.temp, "--");
-    lv_obj_set_style_text_color(v.temp, lv_color_hex(COUL_TEXTE_2), 0);
-    lv_label_set_text(v.desc, netIsConnected() ? T("Telechargement...", "Downloading...") : T("Pas encore de donnees", "No data yet"));
-    lv_label_set_text(v.min, "");
-    lv_label_set_text(v.max, "");
-    lv_label_set_text(v.pluie, "-");
-    lv_obj_set_style_bg_color(v.carte, lv_color_hex(COUL_CARTE), 0);
-    return;
-  }
-
-  const char *ico;
-  uint32_t ciel;
-  iconeMeteo(m->code, &ico, &ciel);
-  lv_label_set_text(v.icone, ico);
-  lv_obj_set_style_text_color(v.icone, vif(ciel), 0);
-  lv_obj_set_style_bg_color(v.carte, teinte(ciel, 95), 0);    // Haut du dégradé
-
-  // "-12" en géante déborderait de la carte en paysage : un cran plus petit
-  bool long3 = m->temp <= -10 || m->temp >= 100;
-  lv_obj_set_style_text_font(v.temp, long3 ? uiGabarit().grande : uiGabarit().geante, 0);
-  lv_label_set_text_fmt(v.temp, "%d", m->temp);
-  lv_obj_set_style_text_color(v.temp, vif(couleurTemp(m->temp)), 0);
-
-  lv_label_set_text(v.desc, meteoDescription(m->code));
-  if (m->nbJours) {
-    lv_label_set_text_fmt(v.min, LV_SYMBOL_DOWN " %d", m->tmin[0]);
-    lv_label_set_text_fmt(v.max, LV_SYMBOL_UP " %d", m->tmax[0]);
-  } else {
-    lv_label_set_text(v.min, "");
-    lv_label_set_text(v.max, "");
-  }
-  lv_label_set_text_fmt(v.pluie, "%u %%", m->pluie);
-}
-
-// =====================================================================
-//  Page détaillée d'une ville
+//  Page détaillée d'une ville, sur fond noir comme une montre : les trois
+//  jours en grandes lignes, puis quatre anneaux (humidité, pluie, vent, UV).
 // =====================================================================
 static const uint8_t NB_PREVIS = 3;
-static Vedette     dVedette;
 static lv_obj_t   *dSource;
-static lv_obj_t   *dHum, *dPluie, *dVent, *dUv, *dUvIco, *dUvCase;
-static lv_obj_t   *pRangee[NB_PREVIS], *pJour[NB_PREVIS], *pIcone[NB_PREVIS];
-static lv_obj_t   *pMin[NB_PREVIS], *pBarre[NB_PREVIS], *pMax[NB_PREVIS];
+static lv_obj_t   *pRangee[NB_PREVIS], *pJour[NB_PREVIS], *pIcone[NB_PREVIS], *pMin[NB_PREVIS], *pMax[NB_PREVIS];
+
+struct Jauge { lv_obj_t *arc, *val; int32_t max; };
+enum { J_HUM, J_PLUIE, J_VENT, J_UV, NB_JAUGES };
+static Jauge       jauges[NB_JAUGES];
 static lv_timer_t *timerDetail = nullptr;
 static uint32_t    derniereMajDetail = UINT32_MAX;
+
+static void majJauge(Jauge &j, int32_t v, uint32_t couleur) {
+  lv_label_set_text_fmt(j.val, "%d", (int)v);
+  lv_arc_set_value(j.arc, (int32_t)(constrain(v, 0, j.max) * 1000 / j.max));
+  if (couleur) lv_obj_set_style_arc_color(j.arc, vif(couleur), LV_PART_INDICATOR);
+}
 
 static void majDetail(lv_timer_t *) {
   Meteo m;
@@ -208,17 +122,15 @@ static void majDetail(lv_timer_t *) {
     char age[24];
     texteAge(age, sizeof(age), m.majMillis);
     lv_label_set_text_fmt(dSource, T("Par %s, %s", "From %s, %s"),
-                          m.source == SOURCE_TELEPHONE ? T("le telephone", "phone") : "WiFi", age);
+                          m.source == SOURCE_TELEPHONE ? T("le téléphone", "phone") : "WiFi", age);
   } else {
-    lv_label_set_text(dSource, "");
+    lv_label_set_text(dSource, T("Pas encore de données", "No data yet"));
   }
 
   if (!ok) {
     if (derniereMajDetail != 0) {                  // On efface une seule fois
-      majVedette(dVedette, titreDetail, nullptr);
-      lv_obj_t *vals[] = { dHum, dPluie, dVent, dUv };
-      for (lv_obj_t *v : vals) lv_label_set_text(v, "-");
       for (uint8_t i = 0; i < NB_PREVIS; i++) lv_obj_set_hidden(pRangee[i], true);
+      for (Jauge &j : jauges) { lv_label_set_text(j.val, "-"); lv_arc_set_value(j.arc, 0); }
       derniereMajDetail = 0;
     }
     return;
@@ -226,25 +138,14 @@ static void majDetail(lv_timer_t *) {
   if (m.majMillis == derniereMajDetail) return;   // Rien de neuf depuis le dernier affichage
   derniereMajDetail = m.majMillis;
 
-  majVedette(dVedette, titreDetail, &m);
-  lv_label_set_text_fmt(dHum,   "%u %%", m.humidite);
-  lv_label_set_text_fmt(dPluie, "%u %%", m.pluie);
-  lv_label_set_text_fmt(dVent,  "%d km/h", m.vent);
-  lv_label_set_text_fmt(dUv,    "%u", m.uv);
-  lv_obj_set_style_text_color(dUvIco, vif(couleurUv(m.uv)), 0);
-  lv_obj_set_style_bg_color(dUvCase, teinte(couleurUv(m.uv), 50), 0);
+  majJauge(jauges[J_HUM],   m.humidite, 0);
+  majJauge(jauges[J_PLUIE], m.pluie,    0);
+  majJauge(jauges[J_VENT],  m.vent,     0);
+  majJauge(jauges[J_UV],    m.uv,       couleurUv(m.uv));
 
-  // --- Prévisions : chaque jour, une barre min → max sur l'échelle des 3 jours ---
   struct tm t;
   bool heure = clockGet(&t);
   uint8_t nb = min(m.nbJours, NB_PREVIS);
-  int bas = 100, haut = -100;
-  for (uint8_t i = 0; i < nb; i++) {
-    bas  = min<int>(bas, m.tmin[i]);
-    haut = max<int>(haut, m.tmax[i]);
-  }
-  if (haut <= bas) haut = bas + 1;
-
   for (uint8_t i = 0; i < NB_PREVIS; i++) {
     lv_obj_set_hidden(pRangee[i], i >= nb);
     if (i >= nb) continue;
@@ -258,101 +159,83 @@ static void majDetail(lv_timer_t *) {
     lv_label_set_text(pIcone[i], ico);
     lv_obj_set_style_text_color(pIcone[i], vif(ciel), 0);
 
-    lv_label_set_text_fmt(pMin[i], "%d", m.tmin[i]);
-    lv_label_set_text_fmt(pMax[i], "%d", m.tmax[i]);
-    lv_bar_set_range(pBarre[i], bas, haut);
-    lv_bar_set_value(pBarre[i], m.tmax[i], LV_ANIM_OFF);
-    lv_bar_set_start_value(pBarre[i], m.tmin[i], LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(pBarre[i], lv_color_hex(couleurTemp(m.tmin[i])), LV_PART_INDICATOR);
-    lv_obj_set_style_bg_grad_color(pBarre[i], lv_color_hex(couleurTemp(m.tmax[i])), LV_PART_INDICATOR);
+    lv_label_set_text_fmt(pMax[i], "%d°", m.tmax[i]);
+    lv_obj_set_style_text_color(pMax[i], vif(couleurTemp(m.tmax[i])), 0);
+    lv_label_set_text_fmt(pMin[i], "%d°", m.tmin[i]);
   }
 }
 
-// Une pastille de détail : icône colorée, valeur, libellé ; renvoie la valeur
-static lv_obj_t *creerPastille(lv_obj_t *grille, uint8_t col, uint8_t lig, const char *icone,
-                               uint32_t couleur, const char *libelle, lv_obj_t **caseOut = nullptr,
-                               lv_obj_t **icoOut = nullptr) {
-  lv_obj_t *c = boite(grille, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_grid_cell(c, LV_GRID_ALIGN_STRETCH, col, 1, LV_GRID_ALIGN_STRETCH, lig, 1);
-  lv_obj_set_style_radius(c, uiPx(10), 0);
-  lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(c, teinte(couleur, 50), 0);
-  lv_obj_set_style_pad_ver(c, uiPx(5), 0);
-  lv_obj_set_style_pad_hor(c, uiPx(4), 0);
+// Un anneau de mesure : la valeur au centre, l'icône dessous, le libellé sous l'anneau
+static void creerJauge(lv_obj_t *parent, Jauge &j, const char *icone, uint32_t couleur,
+                       const char *libelle, int32_t max) {
+  const Gabarit &g = uiGabarit();
+  lv_obj_t *col = boite(parent, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_row(col, uiPx(4), 0);
 
-  lv_obj_t *ico = etiquette(c, uiGabarit().icone, vif(couleur));
+  lv_obj_t *dedans;
+  j.arc = creerAnneau(col, uiPx(64), &dedans);
+  lv_obj_set_style_arc_width(j.arc, uiPx(5), LV_PART_MAIN);
+  lv_obj_set_style_arc_width(j.arc, uiPx(5), LV_PART_INDICATOR);
+  lv_obj_set_style_arc_color(j.arc, vif(couleur), LV_PART_INDICATOR);
+  lv_obj_set_width(dedans, uiPx(48));
+  j.max = max;
+
+  lv_obj_t *ico = etiquette(dedans, g.icone, vif(couleur));
   lv_label_set_text(ico, icone);
-  lv_obj_t *v = etiquette(c, uiGabarit().texte, lv_color_hex(COUL_TEXTE));
-  lv_label_set_text(v, "-");
-  lv_obj_t *l = etiquette(c, uiGabarit().mini, lv_color_hex(COUL_TEXTE_2));
-  lv_label_set_text(l, libelle);
+  j.val = etiquette(dedans, g.titre, lv_color_hex(COUL_TEXTE));
+  lv_label_set_text(j.val, "-");
+  lv_obj_set_style_margin_top(j.val, -uiPx(3), 0);
 
-  if (caseOut) *caseOut = c;
-  if (icoOut)  *icoOut  = ico;
-  return v;
+  lv_obj_t *l = etiquette(col, g.mini, lv_color_hex(COUL_TEXTE_2));
+  lv_label_set_text(l, libelle);
 }
 
 static void detailCreate(lv_obj_t *contenu) {
-  lv_obj_t *gauche, *droite;
-  creerColonnes(contenu, &gauche, &droite);
-  if (uiPaysage()) {
-    // Les deux colonnes partent du haut (la page défile librement à l'encodeur)
-    lv_obj_set_flex_align(contenu, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
-  }
+  const Gabarit &g = uiGabarit();
+  lv_obj_set_flex_flow(contenu, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(contenu, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(contenu, uiPx(14), 0);
+  lv_obj_set_style_pad_hor(contenu, uiPx(g.paysage ? 24 : 10), 0);
 
-  // --- Gauche : la vedette, puis les prévisions ---
-  dVedette = creerVedette(gauche);
-
-  lv_obj_t *previs = creerCarte(gauche);
-  lv_obj_set_style_pad_row(previs, uiPx(4), 0);
-  lv_obj_set_style_pad_hor(previs, uiPx(8), 0);
+  // --- Les trois jours : "Dem.   [nuage]        8°  7°", séparés d'un filet ---
+  lv_obj_t *previs = boite(contenu, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_width(previs, lv_pct(100));
+  lv_obj_set_style_pad_row(previs, 0, 0);
   for (uint8_t i = 0; i < NB_PREVIS; i++) {
-    // "Dem.  [nuage]  4  ━━━━━━  12"
     lv_obj_t *rg = boite(previs, LV_FLEX_FLOW_ROW);
     lv_obj_set_width(rg, lv_pct(100));
-    lv_obj_set_style_pad_column(rg, uiPx(4), 0);
+    lv_obj_set_style_pad_column(rg, uiPx(8), 0);
+    lv_obj_set_style_pad_ver(rg, uiPx(7), 0);
+    if (i < NB_PREVIS - 1) {
+      lv_obj_set_style_border_side(rg, LV_BORDER_SIDE_BOTTOM, 0);
+      lv_obj_set_style_border_width(rg, 1, 0);
+      lv_obj_set_style_border_color(rg, lv_color_hex(COUL_CARTE_FOCUS), 0);
+    }
     pRangee[i] = rg;
 
-    pJour[i] = etiquette(rg, uiGabarit().mini, lv_color_hex(COUL_TEXTE));
-    lv_obj_set_width(pJour[i], uiPx(30));
-    uneLigne(pJour[i], uiGabarit().mini);
+    pJour[i] = etiquette(rg, g.texte, lv_color_hex(COUL_TEXTE_2));
+    lv_obj_set_width(pJour[i], uiPx(40));
+    uneLigne(pJour[i], g.texte);
+    pIcone[i] = etiquette(rg, g.icone, lv_color_hex(COUL_TEXTE));
+    lv_obj_set_flex_grow(pIcone[i], 1);
 
-    pIcone[i] = etiquette(rg, uiGabarit().icone, lv_color_hex(COUL_TEXTE));
-
-    pMin[i] = etiquette(rg, uiGabarit().mini, vif(COUL_FROID));
-    lv_obj_set_width(pMin[i], uiPx(22));
+    pMax[i] = etiquette(rg, g.titre, lv_color_hex(COUL_TEXTE));
+    pMin[i] = etiquette(rg, g.texte, lv_color_hex(COUL_TEXTE_2));
+    lv_obj_set_width(pMin[i], uiPx(30));
     lv_obj_set_style_text_align(pMin[i], LV_TEXT_ALIGN_RIGHT, 0);
-
-    pBarre[i] = lv_bar_create(rg);
-    lv_bar_set_mode(pBarre[i], LV_BAR_MODE_RANGE);
-    lv_obj_set_height(pBarre[i], uiPx(5));
-    lv_obj_set_width(pBarre[i], 1);
-    lv_obj_set_flex_grow(pBarre[i], 1);
-    lv_obj_set_style_bg_color(pBarre[i], teinte(COUL_TEXTE_2, 60), LV_PART_MAIN);
-    lv_obj_set_style_bg_grad_dir(pBarre[i], LV_GRAD_DIR_HOR, LV_PART_INDICATOR);
-    lv_obj_set_style_anim_duration(pBarre[i], 0, 0);
-
-    pMax[i] = etiquette(rg, uiGabarit().mini, vif(COUL_CHAUD));
-    lv_obj_set_width(pMax[i], uiPx(22));
   }
 
-  // --- Droite : les détails en pastilles 2 x 2, et la source ---
-  static const int32_t colonnes[] = { LV_GRID_FR(1), LV_GRID_FR(1), LV_GRID_TEMPLATE_LAST };
-  static const int32_t lignes[]   = { LV_GRID_CONTENT, LV_GRID_CONTENT, LV_GRID_TEMPLATE_LAST };
-  lv_obj_t *grille = lv_obj_create(droite);
-  lv_obj_remove_style_all(grille);
-  lv_obj_set_size(grille, lv_pct(100), LV_SIZE_CONTENT);
-  lv_obj_set_grid_dsc_array(grille, colonnes, lignes);
-  lv_obj_set_style_pad_column(grille, uiPx(6), 0);
-  lv_obj_set_style_pad_row(grille, uiPx(6), 0);
-  lv_obj_set_scrollable(grille, false);
+  // --- Quatre anneaux : 2 x 2 en portrait, sur une ligne en paysage ---
+  lv_obj_t *grille = boite(contenu, LV_FLEX_FLOW_ROW_WRAP);
+  lv_obj_set_width(grille, lv_pct(100));
+  lv_obj_set_flex_align(grille, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_set_style_pad_row(grille, uiPx(12), 0);
+  creerJauge(grille, jauges[J_HUM],   ICO_HUMIDITE, COUL_EAU, T("Humidité %", "Humidity %"), 100);
+  creerJauge(grille, jauges[J_PLUIE], ICO_PLUIE,    0x0A84FF, T("Pluie %", "Rain %"), 100);
+  creerJauge(grille, jauges[J_VENT],  ICO_VENT,     0x40C8E0, "km/h", 80);
+  creerJauge(grille, jauges[J_UV],    ICO_SOLEIL,   0x30D158, T("Indice UV", "UV index"), 11);
 
-  dHum   = creerPastille(grille, 0, 0, ICO_HUMIDITE, COUL_EAU, T("Humidite", "Humidity"));
-  dPluie = creerPastille(grille, 1, 0, ICO_PLUIE,    0x0A84FF, T("Pluie", "Rain"));
-  dVent  = creerPastille(grille, 0, 1, ICO_VENT,     0x40C8E0, T("Vent", "Wind"));
-  dUv    = creerPastille(grille, 1, 1, ICO_SOLEIL,   0x30D158, "UV", &dUvCase, &dUvIco);
-
-  dSource = etiquette(droite, uiGabarit().mini, lv_color_hex(COUL_TEXTE_2));
+  dSource = etiquette(contenu, g.mini, lv_color_hex(COUL_TEXTE_2));
   lv_obj_set_width(dSource, lv_pct(100));
   lv_obj_set_style_text_align(dSource, LV_TEXT_ALIGN_CENTER, 0);
 
@@ -366,19 +249,19 @@ static void detailExit() {
 }
 
 // =====================================================================
-//  Page principale : la vedette + la liste des villes
+//  Page principale : une ville par écran, comme sur une montre. La molette
+//  passe d'une ville à l'autre ; un clic ouvre ses détails. Dernière page :
+//  actualiser. Le fond prend la couleur du ciel, la température est géante.
 // =====================================================================
-struct Ligne {
-  lv_obj_t *carte, *icone, *temp;
+struct PageVille {
+  lv_obj_t *page, *nom, *temp, *icone, *desc, *min, *max, *pluie;
   uint32_t  maj;                                  // majMillis déjà affiché (0 = pas de données)
 };
 
-static Ligne       lignes[METEO_MAX_VILLES];
+static PageVille   pages[METEO_MAX_VILLES];
 static uint8_t     nbAffichees = 0;
-static Vedette     vedette;
-static int8_t      vedetteAffichee = -1;          // Ville montrée par la vedette
-static uint32_t    vedetteMaj = UINT32_MAX;
 static lv_obj_t   *labelEtat;
+static lv_obj_t   *points[METEO_MAX_VILLES + 1];  // Repères de page, à droite
 static lv_timer_t *timerMeteo    = nullptr;
 static uint32_t    messageJusqua = 0;             // Message du bouton gardé jusqu'à ce moment
 
@@ -386,21 +269,35 @@ static void arreterTimer() {
   if (timerMeteo) { lv_timer_delete(timerMeteo); timerMeteo = nullptr; }
 }
 
-// Teinte une ligne : discrète au repos, plus franche quand elle a le focus
-static void teinterLigne(lv_obj_t *carte, uint32_t ciel) {
-  lv_obj_set_style_bg_color(carte, teinte(ciel, 40), 0);
-  lv_obj_set_style_bg_color(carte, teinte(ciel, 85), LV_STATE_FOCUSED);
-  lv_obj_set_style_bg_color(carte, teinte(ciel, 85), LV_STATE_FOCUS_KEY);
-}
+static void majPage(PageVille &p, const Meteo *m) {
+  const Gabarit &g = uiGabarit();
+  if (!m) {
+    lv_label_set_text(p.temp, "--");
+    lv_label_set_text(p.icone, "");
+    lv_label_set_text(p.desc, netIsConnected() ? T("Téléchargement…", "Downloading…") : T("Pas encore de données", "No data yet"));
+    lv_label_set_text(p.min, "");
+    lv_label_set_text(p.max, "");
+    lv_label_set_text(p.pluie, "");
+    lv_obj_set_style_bg_color(p.page, lv_color_hex(COUL_CARTE), 0);
+    return;
+  }
+  const char *ico;
+  uint32_t ciel;
+  iconeMeteo(m->code, &ico, &ciel);
 
-static void majVedetteGrille() {
-  if (nbAffichees == 0 || vedetteAffichee < 0) return;
-  Meteo m;
-  bool ok = meteoGetVille(vedetteAffichee, &m);
-  uint32_t maj = ok ? m.majMillis : 0;
-  if (maj == vedetteMaj) return;
-  vedetteMaj = maj;
-  majVedette(vedette, m.ville, ok ? &m : nullptr);
+  // Le ciel teinte la page (aplat : un dégradé fait des bandes sur cet écran 16 bits)
+  lv_obj_set_style_bg_color(p.page, lv_color_mix(lv_color_hex(ciel), lv_color_hex(COUL_FOND), 46), 0);
+
+  lv_obj_set_style_text_font(p.temp, m->temp <= -10 ? g.chiffresMoyens : g.chiffres, 0);
+  lv_label_set_text_fmt(p.temp, "%d°", m->temp);
+  lv_label_set_text(p.icone, ico);
+  lv_obj_set_style_text_color(p.icone, vif(ciel), 0);
+  lv_label_set_text(p.desc, meteoDescription(m->code));
+  if (m->nbJours) {
+    lv_label_set_text_fmt(p.min, LV_SYMBOL_DOWN " %d°", m->tmin[0]);
+    lv_label_set_text_fmt(p.max, LV_SYMBOL_UP " %d°", m->tmax[0]);
+    lv_label_set_text_fmt(p.pluie, LV_SYMBOL_TINT " %u%%", m->pluie);
+  }
 }
 
 static void majGrille(lv_timer_t *) {
@@ -413,7 +310,6 @@ static void majGrille(lv_timer_t *) {
   bool wifi = netIsConnected();
   bool bt   = btConnecte();
 
-  // --- Les lignes : redessinées seulement quand leurs données changent ---
   bool     aucune      = true;
   uint32_t plusRecente = 0;
   for (uint8_t i = 0; i < n; i++) {
@@ -423,46 +319,29 @@ static void majGrille(lv_timer_t *) {
       plusRecente = m.majMillis;
       aucune      = false;
     }
-
     uint32_t maj = ok ? m.majMillis : 0;
-    if (maj == lignes[i].maj) continue;
-    lignes[i].maj = maj;
-
-    if (ok) {
-      const char *ico;
-      uint32_t ciel;
-      iconeMeteo(m.code, &ico, &ciel);
-      lv_label_set_text(lignes[i].icone, ico);
-      lv_obj_set_style_text_color(lignes[i].icone, vif(ciel), 0);
-      lv_label_set_text_fmt(lignes[i].temp, "%d C", m.temp);
-      lv_obj_set_style_text_color(lignes[i].temp, vif(couleurTemp(m.temp)), 0);
-      teinterLigne(lignes[i].carte, ciel);
-    } else {
-      lv_label_set_text(lignes[i].icone, "");
-      lv_label_set_text(lignes[i].temp, "--");
-      lv_obj_set_style_text_color(lignes[i].temp, lv_color_hex(COUL_TEXTE_2), 0);
-      teinterLigne(lignes[i].carte, COUL_CARTE);
-    }
+    if (maj == pages[i].maj) continue;            // Redessinée seulement quand ses données changent
+    pages[i].maj = maj;
+    majPage(pages[i], ok ? &m : nullptr);
   }
-  majVedetteGrille();
 
   // --- Ligne d'état ---
   if ((int32_t)(millis() - messageJusqua) < 0) return;   // Le message du bouton reste affiché
 
   if (n == 0) {
     if (wifi)    lv_label_set_text_fmt(labelEtat, T("Ajoute des villes sur\nhttp://%s", "Add cities at\nhttp://%s"), netGetIP().c_str());
-    else if (bt) lv_label_set_text(labelEtat, T("Telephone connecte :\nsynchro en cours...", "Phone connected:\nsyncing..."));
+    else if (bt) lv_label_set_text(labelEtat, T("Téléphone connecté :\nsynchro en cours…", "Phone connected:\nsyncing…"));
     else         lv_label_set_text(labelEtat, T("Ajoute des villes depuis\nl'app Compagnon ou la page web", "Add cities from the\nCompagnon app or web page"));
   } else if (!aucune) {
     char age[24];
     texteAge(age, sizeof(age), plusRecente);
-    lv_label_set_text_fmt(labelEtat, T("Mis a jour %s", "Updated %s"), age);
+    lv_label_set_text_fmt(labelEtat, T("Mis à jour %s", "Updated %s"), age);
   } else if (wifi) {
-    lv_label_set_text(labelEtat, T("Telechargement...", "Downloading..."));
+    lv_label_set_text(labelEtat, T("Téléchargement…", "Downloading…"));
   } else if (bt) {
-    lv_label_set_text(labelEtat, T("Synchro par le telephone...", "Syncing via phone..."));
+    lv_label_set_text(labelEtat, T("Synchro par le téléphone…", "Syncing via phone…"));
   } else {
-    lv_label_set_text(labelEtat, T("En attente du WiFi\nou du telephone", "Waiting for WiFi\nor phone"));
+    lv_label_set_text(labelEtat, T("En attente du WiFi\nou du téléphone", "Waiting for WiFi\nor phone"));
   }
 }
 
@@ -470,128 +349,166 @@ static void actualiserCb(lv_event_t *) {
   messageJusqua = millis() + 3000;
   if (netIsConnected()) {
     meteoDemanderMaj();                           // La tâche réseau s'en chargera
-    lv_label_set_text(labelEtat, T("Actualisation...", "Refreshing..."));
+    lv_label_set_text(labelEtat, T("Actualisation…", "Refreshing…"));
   } else {
     // Sans WiFi, c'est l'app Compagnon qui apporte la météo (toutes les 30 min)
-    lv_label_set_text(labelEtat, T("Sans WiFi : synchro\npar le telephone", "No WiFi: synced\nby the phone"));
+    lv_label_set_text(labelEtat, T("Sans WiFi : synchro\npar le téléphone", "No WiFi: synced\nby the phone"));
   }
 }
 
-// La molette passe sur une ville : la vedette la montre
-static void ligneFocusCb(lv_event_t *e) {
-  vedetteAffichee = (int8_t)(uintptr_t)lv_event_get_user_data(e);
-  vedetteMaj      = UINT32_MAX;
-  majVedetteGrille();
+// Repères de page : celui de la page affichée est allongé et en couleur
+static void majPoints(uint8_t actif) {
+  for (uint8_t i = 0; i <= nbAffichees; i++) {
+    bool a = i == actif;
+    lv_obj_set_size(points[i], uiPx(4), uiPx(a ? 14 : 4));
+    lv_obj_set_style_bg_color(points[i], lv_color_hex(a ? COUL_ACCENT : COUL_TEXTE_2), 0);
+  }
 }
 
-static void ligneCb(lv_event_t *e) {
-  villeChoisie = (uint8_t)(uintptr_t)lv_event_get_user_data(e);
+static void pageFocusCb(lv_event_t *e) {
+  uint8_t i = (uint8_t)(uintptr_t)lv_event_get_user_data(e);
+  if (i < nbAffichees) villeChoisie = i;
+  majPoints(i);
+}
 
+static void pageCb(lv_event_t *e) {
+  villeChoisie = (uint8_t)(uintptr_t)lv_event_get_user_data(e);
   Meteo m;
   meteoGetVille(villeChoisie, &m);
-  strlcpy(titreDetail, m.ville[0] ? m.ville : "Meteo", sizeof(titreDetail));
-
-  arreterTimer();                                 // La grille va disparaître : son timer aussi
+  strlcpy(titreDetail, m.ville[0] ? m.ville : "Météo", sizeof(titreDetail));
+  arreterTimer();                                 // La page va disparaître : son timer aussi
   uiOuvrirPage(titreDetail, detailCreate, detailExit);
 }
 
-// Une ville de la liste : [icône]  Nom .........  12 C
-static void creerLigne(lv_obj_t *liste, uint8_t i) {
+// Une page plein écran, focusable : la molette passe de l'une à l'autre
+static lv_obj_t *creerPageVide(lv_obj_t *pager, uint8_t i) {
+  lv_obj_t *p = lv_button_create(pager);
+  lv_obj_remove_style_all(p);
+  lv_obj_set_size(p, lv_pct(100), lv_pct(100));
+  lv_obj_set_style_radius(p, uiPx(18), 0);
+  lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(p, lv_color_hex(COUL_FOND), 0);
+  lv_obj_set_style_pad_all(p, uiPx(8), 0);
+  lv_obj_add_flag(p, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+  lv_obj_add_event_cb(p, pageFocusCb, LV_EVENT_FOCUSED, (void *)(uintptr_t)i);
+  return p;
+}
+
+static void creerPageVille(lv_obj_t *pager, uint8_t i) {
+  const Gabarit &g = uiGabarit();
+  bool pay = g.paysage;
   Meteo m;
   meteoGetVille(i, &m);
+  PageVille &v = pages[i];
 
-  lv_obj_t *carte = lv_button_create(liste);
-  lv_obj_set_size(carte, lv_pct(100), LV_SIZE_CONTENT);
-  themeCarte(carte);
-  lv_obj_set_style_pad_ver(carte, uiPx(5), 0);
-  lv_obj_set_style_pad_right(carte, uiPx(8), 0);
-  lv_obj_set_flex_flow(carte, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(carte, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_column(carte, uiPx(6), 0);
-  lv_obj_add_flag(carte, LV_OBJ_FLAG_SCROLL_ON_FOCUS);   // La liste suit le focus de l'encodeur
+  v.page = creerPageVide(pager, i);
+  lv_obj_set_flex_flow(v.page, pay ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(v.page, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_add_event_cb(v.page, pageCb, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
 
-  lignes[i].icone = etiquette(carte, uiGabarit().icone, lv_color_hex(COUL_TEXTE));
+  // Paysage : la température à gauche, le reste en colonne à droite
+  lv_obj_t *infos = v.page;
+  v.nom = etiquette(v.page, g.texte, lv_color_hex(COUL_TEXTE));
+  lv_obj_set_width(v.nom, lv_pct(pay ? 45 : 100));
+  lv_obj_set_style_text_align(v.nom, LV_TEXT_ALIGN_CENTER, 0);
+  uneLigne(v.nom, g.texte);
+  lv_label_set_text(v.nom, m.ville);
 
-  lv_obj_t *nom = etiquette(carte, uiGabarit().texte, lv_color_hex(COUL_TEXTE));
-  lv_label_set_text(nom, m.ville);
-  lv_obj_set_width(nom, 1);
-  lv_obj_set_flex_grow(nom, 1);
-  uneLigne(nom, uiGabarit().texte);
+  v.temp = etiquette(v.page, g.chiffres, lv_color_hex(COUL_TEXTE));
+  if (pay) {                                      // Ordre en paysage : température, puis infos
+    lv_obj_move_to_index(v.temp, 0);
+    infos = boite(v.page, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_width(infos, lv_pct(45));
+    lv_obj_set_style_pad_row(infos, uiPx(6), 0);
+    lv_obj_set_parent(v.nom, infos);
+  }
 
-  lignes[i].temp = etiquette(carte, uiGabarit().titre, lv_color_hex(COUL_TEXTE_2));
-  lv_label_set_text(lignes[i].temp, "--");
+  lv_obj_t *ciel = boite(infos, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(ciel, uiPx(6), 0);
+  v.icone = etiquette(ciel, g.icone, lv_color_hex(COUL_TEXTE));
+  v.desc  = etiquette(ciel, g.texte, lv_color_hex(COUL_TEXTE_2));
 
-  lignes[i].carte = carte;
-  lignes[i].maj   = UINT32_MAX;                   // Force le premier affichage
-  teinterLigne(carte, COUL_CARTE);
-  lv_obj_add_event_cb(carte, ligneCb, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
-  lv_obj_add_event_cb(carte, ligneFocusCb, LV_EVENT_FOCUSED, (void *)(uintptr_t)i);
+  lv_obj_t *bas = boite(infos, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(bas, uiPx(12), 0);
+  v.min   = etiquette(bas, g.texte, vif(COUL_FROID));
+  v.max   = etiquette(bas, g.texte, vif(COUL_CHAUD));
+  v.pluie = etiquette(bas, g.texte, vif(COUL_EAU));
+
+  v.maj = UINT32_MAX;                             // Force le premier affichage
 }
 
 void meteoCreate(lv_obj_t *contenu) {
   arreterTimer();                                 // Rechargement de l'écran : l'ancien timer s'arrête
   nbAffichees = meteoNbVilles();
-  bool pay = uiPaysage();
+  const Gabarit &g = uiGabarit();
 
   if (nbAffichees == 0) {
     lv_obj_t *info = creerInfo(contenu, T("Aucune ville", "No city"));
-    lv_label_set_text(info, T("Ajoute jusqu'a 6 villes depuis l'app Compagnon, ou sur la page web en WiFi.",
+    lv_label_set_text(info, T("Ajoute jusqu'à 6 villes depuis l'app Compagnon, ou sur la page web en WiFi.",
                               "Add up to 6 cities from the Compagnon app, or on the web page over WiFi."));
-    lv_obj_set_style_text_font(info, uiGabarit().mini, 0);
+    lv_obj_set_style_text_font(info, g.mini, 0);
     lv_obj_t *rangee = creerRangeeVide(contenu);
     creerBoutonAction(rangee, LV_SYMBOL_REFRESH, COUL_ACCENT, actualiserCb);
-    labelEtat = etiquette(contenu, uiGabarit().mini, lv_color_hex(COUL_TEXTE_2));
+    labelEtat = etiquette(contenu, g.mini, lv_color_hex(COUL_TEXTE_2));
     lv_obj_set_width(labelEtat, lv_pct(100));
     lv_obj_set_style_text_align(labelEtat, LV_TEXT_ALIGN_CENTER, 0);
-  } else {
-    // Toute la hauteur est découpée ici : seule la liste défile, la vedette reste en place
-    lv_obj_set_scrollable(contenu, false);
-    lv_obj_set_style_pad_bottom(contenu, uiPx(6), 0);
-
-    lv_obj_t *zone = lv_obj_create(contenu);
-    lv_obj_remove_style_all(zone);
-    lv_obj_set_width(zone, lv_pct(100));
-    lv_obj_set_flex_grow(zone, 1);
-    lv_obj_set_flex_flow(zone, pay ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_column(zone, uiPx(6), 0);
-    lv_obj_set_style_pad_row(zone, uiPx(6), 0);
-    lv_obj_set_scrollable(zone, false);
-
-    vedette = creerVedette(zone);
-    if (pay) {
-      lv_obj_set_size(vedette.carte, lv_pct(46), lv_pct(100));
-    }
-
-    lv_obj_t *liste = lv_obj_create(zone);
-    lv_obj_remove_style_all(liste);
-    if (pay) lv_obj_set_size(liste, 1, lv_pct(100));
-    else     lv_obj_set_size(liste, lv_pct(100), 1);
-    lv_obj_set_flex_grow(liste, 1);
-    lv_obj_set_flex_flow(liste, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_row(liste, uiPx(5), 0);
-    lv_obj_set_scroll_dir(liste, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(liste, LV_SCROLLBAR_MODE_OFF);
-
-    for (uint8_t i = 0; i < nbAffichees; i++) creerLigne(liste, i);
-
-    // En bas de la liste : actualiser, et l'âge des données
-    lv_obj_t *btnMaj = creerBoutonAction(liste, langueAnglais() ? LV_SYMBOL_REFRESH "  Refresh" : LV_SYMBOL_REFRESH "  Actualiser", COUL_ACCENT, actualiserCb);
-    lv_obj_set_flex_grow(btnMaj, 0);
-    lv_obj_set_width(btnMaj, lv_pct(100));
-    lv_obj_set_style_pad_ver(btnMaj, uiPx(5), 0);
-    lv_obj_set_style_text_font(lv_obj_get_child(btnMaj, 0), uiGabarit().texte, 0);
-    lv_obj_add_flag(btnMaj, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
-
-    labelEtat = etiquette(liste, uiGabarit().mini, lv_color_hex(COUL_TEXTE_2));
-    lv_obj_set_width(labelEtat, lv_pct(100));
-    lv_obj_set_style_text_align(labelEtat, LV_TEXT_ALIGN_CENTER, 0);
+    messageJusqua = millis();
+    majGrille(nullptr);
+    timerMeteo = lv_timer_create(majGrille, 1000, nullptr);
+    return;
   }
 
-  // Retour d'une page détaillée : le focus (et la vedette) reviennent sur la ville ouverte
+  // Le contenu devient un "pager" : une page par ville, qui s'aimante au défilement
+  lv_obj_t *pager = contenu;
+  lv_obj_set_style_pad_all(pager, uiPx(4), 0);
+  lv_obj_set_style_pad_right(pager, uiPx(14), 0);   // Place pour les repères de page
+  lv_obj_set_style_pad_row(pager, uiPx(8), 0);
+  lv_obj_set_scrollbar_mode(pager, LV_SCROLLBAR_MODE_OFF);
+  // Pas d'aimant : Lvgl.cpp prendrait le pager pour la molette du menu (dansRoue)
+
+  for (uint8_t i = 0; i < nbAffichees; i++) creerPageVille(pager, i);
+
+  // Dernière page : actualiser, et l'âge des données
+  lv_obj_t *fin = creerPageVide(pager, nbAffichees);
+  lv_obj_set_flex_flow(fin, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(fin, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_row(fin, uiPx(10), 0);
+  lv_obj_add_event_cb(fin, actualiserCb, LV_EVENT_CLICKED, nullptr);
+  lv_obj_t *rond = lv_obj_create(fin);
+  lv_obj_remove_style_all(rond);
+  lv_obj_set_size(rond, uiPx(64), uiPx(64));
+  lv_obj_set_style_radius(rond, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_opa(rond, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(rond, lv_color_mix(lv_color_hex(COUL_ACCENT), lv_color_hex(COUL_FOND), 60), 0);
+  lv_obj_remove_flag(rond, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_t *ico = etiquette(rond, g.titre, lv_color_hex(COUL_ACCENT));
+  lv_label_set_text(ico, LV_SYMBOL_REFRESH);
+  lv_obj_center(ico);
+  lv_obj_t *act = etiquette(fin, g.texte, lv_color_hex(COUL_TEXTE));
+  lv_label_set_text(act, T("Actualiser", "Refresh"));
+  labelEtat = etiquette(fin, g.mini, lv_color_hex(COUL_TEXTE_2));
+  lv_obj_set_width(labelEtat, lv_pct(100));
+  lv_obj_set_style_text_align(labelEtat, LV_TEXT_ALIGN_CENTER, 0);
+
+  // Repères de page, fixes sur le bord droit
+  lv_obj_t *ecran = lv_obj_get_parent(contenu);
+  lv_obj_t *colonne = boite(ecran, LV_FLEX_FLOW_COLUMN);
+  lv_obj_add_flag(colonne, LV_OBJ_FLAG_IGNORE_LAYOUT);
+  lv_obj_set_style_pad_row(colonne, uiPx(4), 0);
+  for (uint8_t i = 0; i <= nbAffichees; i++) {
+    points[i] = lv_obj_create(colonne);
+    lv_obj_remove_style_all(points[i]);
+    lv_obj_set_style_radius(points[i], LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(points[i], LV_OPA_COVER, 0);
+  }
+  lv_obj_align(colonne, LV_ALIGN_RIGHT_MID, -uiPx(4), uiPx(10));
+
+  // Retour d'une page détaillée : on revient sur la ville ouverte
   if (villeChoisie >= nbAffichees) villeChoisie = 0;
-  vedetteAffichee = nbAffichees ? villeChoisie : -1;
-  vedetteMaj      = UINT32_MAX;
-  if (nbAffichees) lv_group_focus_obj(lignes[villeChoisie].carte);
+  lv_obj_update_layout(ecran);
+  lv_obj_scroll_to_view(pages[villeChoisie].page, LV_ANIM_OFF);
+  lv_group_focus_obj(pages[villeChoisie].page);
+  majPoints(villeChoisie);
 
   messageJusqua = millis();
   majGrille(nullptr);

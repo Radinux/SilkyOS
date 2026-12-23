@@ -95,7 +95,7 @@ static void majAod() {
     iconeMeteo(m.code, &ico, &couleur);
     lv_label_set_text(icoMeteoAod, ico);
     lv_obj_set_style_text_color(icoMeteoAod, lv_color_hex(couleur), 0);
-    lv_label_set_text_fmt(tempMeteoAod, "%d C", m.temp);
+    lv_label_set_text_fmt(tempMeteoAod, "%d°", m.temp);
     lv_obj_set_hidden(bandeMeteo, false);
   } else {
     lv_obj_set_hidden(bandeMeteo, true);
@@ -146,7 +146,7 @@ static void entrerVeille() {
 
     // Tailles : l'écran a pu tourner depuis la création de l'AOD
     const Gabarit &g = uiGabarit();
-    lv_obj_set_style_text_font(heureAod, g.geante, 0);
+    lv_obj_set_style_text_font(heureAod, g.paysage ? g.chiffres : g.chiffresPetits, 0);
     lv_obj_set_style_text_font(dateAod, g.texte, 0);
     lv_obj_set_style_text_font(icoMeteoAod, g.icone, 0);
     lv_obj_set_style_text_font(tempMeteoAod, g.texte, 0);

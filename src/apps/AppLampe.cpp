@@ -5,6 +5,8 @@
 #include "../Display.h"
 #include "../Lvgl.h"
 #include "../Storage.h"
+#include "../Theme.h"
+#include "../Widgets.h"
 
 // ---------- Réglages de la lampe ----------
 // Paliers de rétroéclairage (0-255) : la molette passe de l'un à l'autre
@@ -44,6 +46,7 @@ static uint8_t mode   = 0;
 
 // ---------- Affichage ----------
 static lv_obj_t   *lampe = nullptr, *bulle;
+static lv_obj_t   *cadran, *anneau, *lNiveau, *lMode, *pastilles[4];
 static lv_timer_t *timerLampe = nullptr;
 static uint8_t     etapeSos;
 static uint32_t    debutEtape;
@@ -60,10 +63,23 @@ static void montrerBulle(const char *texte, uint32_t delaiMs) {
   lv_obj_fade_out(bulle, 400, delaiMs);
 }
 
+// Le cadran du centre : disque noir, anneau d'intensité, pourcentage, mode, et les 4 modes
+// en pastilles. Il apparaît à chaque changement, puis s'efface et laisse toute la lumière.
 static void montrerEtat() {
-  char texte[24];
-  snprintf(texte, sizeof(texte), "%s  %d %%", modeNom(mode), NIVEAUX[niveau] * 100 / 255);
-  montrerBulle(texte, 1200);
+  lv_arc_set_value(anneau, (int32_t)(niveau + 1) * 1000 / NB_NIVEAUX);
+  lv_label_set_text_fmt(lNiveau, "%d", NIVEAUX[niveau] * 100 / 255);
+  lv_label_set_text(lMode, modeNom(mode));
+  lv_color_t c = lv_color_hex(mode == 0 ? 0xFFFFFF : MODES[mode].couleur);
+  if (mode == MODE_SOS) c = lv_color_hex(0xFF453A);
+  lv_obj_set_style_arc_color(anneau, c, LV_PART_INDICATOR);
+  lv_obj_set_style_text_color(lMode, c, 0);
+  for (uint8_t i = 0; i < NB_MODES; i++) {
+    int32_t d = uiPx(i == mode ? 12 : 7);
+    lv_obj_set_size(pastilles[i], d, d);
+  }
+  lv_anim_delete(cadran, nullptr);
+  lv_obj_set_style_opa(cadran, LV_OPA_COVER, 0);
+  lv_obj_fade_out(cadran, 400, 1400);
 }
 
 // ---------- Boucle : molette, clic et clignotement SOS ----------
@@ -124,11 +140,53 @@ void lampeCreate(lv_obj_t *) {
   lv_obj_set_style_pad_ver(bulle, uiPx(8), 0);
   lv_obj_align(bulle, LV_ALIGN_BOTTOM_MID, 0, -uiPx(24));
 
+  // Le cadran (disque noir au centre)
+  int32_t d = uiPx(132);
+  cadran = lv_obj_create(lampe);
+  lv_obj_remove_style_all(cadran);
+  lv_obj_set_size(cadran, d, d);
+  lv_obj_set_style_radius(cadran, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_opa(cadran, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(cadran, lv_color_black(), 0);
+  lv_obj_remove_flag(cadran, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_center(cadran);
+
+  lv_obj_t *dedans;
+  anneau = creerAnneau(cadran, d - uiPx(12), &dedans);
+  lv_obj_center(anneau);
+  lv_obj_set_style_arc_color(anneau, lv_color_hex(0x2C2C2E), LV_PART_MAIN);
+  lv_obj_set_width(dedans, d - uiPx(40));
+  lv_obj_set_style_pad_row(dedans, uiPx(2), 0);
+
+  lNiveau = lv_label_create(dedans);
+  lv_obj_set_style_text_font(lNiveau, uiGabarit().chiffresAnneau, 0);
+  lv_obj_set_style_text_color(lNiveau, lv_color_white(), 0);
+  lMode = lv_label_create(dedans);
+  lv_obj_set_style_text_font(lMode, uiGabarit().texte, 0);
+
+  lv_obj_t *rangee = lv_obj_create(dedans);
+  lv_obj_remove_style_all(rangee);
+  lv_obj_set_size(rangee, LV_SIZE_CONTENT, uiPx(14));
+  lv_obj_set_flex_flow(rangee, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(rangee, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(rangee, uiPx(5), 0);
+  lv_obj_set_style_margin_top(rangee, uiPx(4), 0);
+  for (uint8_t i = 0; i < NB_MODES; i++) {
+    pastilles[i] = lv_obj_create(rangee);
+    lv_obj_remove_style_all(pastilles[i]);
+    lv_obj_set_style_radius(pastilles[i], LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(pastilles[i], LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(pastilles[i], lv_color_hex(i == MODE_SOS ? 0xFF453A : MODES[i].couleur), 0);
+  }
+
   etapeSos   = 0;
   debutEtape = millis();
   appliquerCouleur(true);
   displaySetBrightness(NIVEAUX[niveau]);
-  montrerBulle(T("Molette : intensite\nClic : mode", "Wheel: brightness\nClick: mode"), 2500);
+  montrerEtat();
+  lv_anim_delete(cadran, nullptr);
+  lv_obj_fade_out(cadran, 400, 2500);        // Au lancement, le temps de lire l'aide
+  montrerBulle(T("Molette : intensité   Clic : mode", "Wheel: brightness   Click: mode"), 2500);
 
   lvglCaptureEncodeur(true);                 // Molette et clic sont à nous
   timerLampe = lv_timer_create(boucle, 20, nullptr);

@@ -86,32 +86,53 @@ object Protocole {
         return o.put("present", 1)
             .put("lecture", if (lecture) 1 else 0)
             .put("vol", vol)
-            .put("app", nomPourSilky(app).take(23))
-            .put("titre", sansAccents(titre).take(63))
-            .put("artiste", sansAccents(artiste).take(47))
+            .put("app", octets(nomPourSilky(app), 23))
+            .put("titre", octets(sansAccents(titre), 63))
+            .put("artiste", octets(sansAccents(artiste), 47))
             .toString()
+    }
+
+    /** Pochette : JPEG en base64, découpé en lignes de taille raisonnable. Vide : "pas de pochette". */
+    const val POCHETTE_COTE = 88                      // MUSIQUE_POCHETTE_COTE côté firmware
+    fun pochette(jpeg: ByteArray?): List<String> {
+        if (jpeg == null) return listOf(JSONObject().put("t", "pochette").put("n", 0).toString())
+        val b64 = android.util.Base64.encodeToString(jpeg, android.util.Base64.NO_WRAP)
+        val morceaux = b64.chunked(1200)
+        return morceaux.mapIndexed { i, d ->
+            JSONObject().put("t", "pochette").put("n", morceaux.size).put("i", i).put("d", d).toString()
+        }
     }
 
     /** Une notification du téléphone, en texte que SilkyOS sait afficher. */
     fun notif(appli: String, titre: String, texte: String) = JSONObject()
         .put("t", "notif")
-        .put("app", nomPourSilky(appli).take(23))
-        .put("titre", sansAccents(titre).take(47))
-        .put("texte", sansAccents(texte).replace(Regex("\\s+"), " ").take(159))
+        .put("app", octets(nomPourSilky(appli), 23))
+        .put("titre", octets(sansAccents(titre), 47))
+        .put("texte", octets(sansAccents(texte.replace(Regex("\\s+"), " ")), 159))
         .toString()
 
-    private fun sansAccents(s: String) =
-        Normalizer.normalize(s, Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}"), "")
-            .replace(Regex("[^\\x20-\\x7E\\n]"), "")
-            .trim()
+    /** Ce que les polices de SilkyOS savent dessiner : latin avec accents, guillemets, €… */
+    private const val EN_PLUS = "ŒœŸ–—‘’“”•…€"
+    private fun dessinable(c: Char) = c == '\n' || c in ' '..'~' || c in '\u00A0'..'\u00FF' || c in EN_PLUS
 
-    /** Les polices de SilkyOS n'ont ni accents ni caractères spéciaux, et un nom fait 31 caractères max. */
-    fun nomPourSilky(nom: String): String =
-        Normalizer.normalize(nom, Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}"), "")
-            .replace(Regex("[^\\x20-\\x7E]"), "")
-            .take(31)
+    /** Garde les accents connus ; "ș" devient "s", les emoji sautent. */
+    private fun sansAccents(s: String) = buildString {
+        for (c in s) {
+            if (dessinable(c)) append(c)
+            else Normalizer.normalize(c.toString(), Normalizer.Form.NFD)
+                .replace(Regex("\\p{M}"), "").filter(::dessinable).let(::append)
+        }
+    }.trim()
+
+    /** Un nom de 31 octets max pour SilkyOS (un accent en prend 2). */
+    fun nomPourSilky(nom: String): String = octets(sansAccents(nom), 31)
+
+    /** Coupe à n octets UTF-8 sans casser de caractère. */
+    private fun octets(s: String, n: Int): String {
+        var total = 0
+        val fin = s.indexOfFirst { total += it.toString().toByteArray().size; total > n }
+        return if (fin < 0) s else s.substring(0, fin)
+    }
 }
 
 data class Lieu(val nom: String, val lat: Double, val lon: Double)

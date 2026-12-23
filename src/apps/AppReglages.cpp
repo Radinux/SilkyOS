@@ -70,10 +70,10 @@ static void menuCb(lv_event_t *) {
 }
 
 static void pageAffichage(lv_obj_t *c) {
-  sliderLumi = creerSlider(c, T("Luminosite", "Brightness"), 1, LUMI_PAS, lumiCb);
+  sliderLumi = creerSlider(c, T("Luminosité", "Brightness"), 1, LUMI_PAS, lumiCb);
   int v = reglages.luminosite * LUMI_PAS / 255;
   sliderSetValeur(sliderLumi, v < 1 ? 1 : v);
-  ddTheme    = creerDropdown(c, T("Theme", "Theme"), themeOptions(), themeCb);
+  ddTheme    = creerDropdown(c, T("Thème", "Theme"), themeOptions(), themeCb);
   ddRotation = creerDropdown(c, "Rotation", "0\n90\n180\n270", rotationCb);
   ddMenu     = creerDropdown(c, "Menu", T("Liste\nGrille\nMolette", "List\nGrid\nWheel"), menuCb);
   dropdownSetValeur(ddTheme, reglages.theme);
@@ -91,7 +91,7 @@ static void veilleCb(lv_event_t *e) {
 }
 
 static void pageVeille(lv_obj_t *c) {
-  dropdownSetValeur(creerDropdown(c, T("Delai", "Delay"), uiVeilleOptions(), veilleCb), reglages.veille);
+  dropdownSetValeur(creerDropdown(c, T("Délai", "Delay"), uiVeilleOptions(), veilleCb), reglages.veille);
   creerInter(c, T("Horloge en veille", "Always-on clock"), &reglages.aod);
 }
 
@@ -124,7 +124,7 @@ static void langueCb(lv_event_t *e) {
 }
 
 static void pageLangue(lv_obj_t *c) {
-  static const char *noms[]   = { "Francais", "English" };
+  static const char *noms[]   = { "Français", "English" };
   static const char *drapeau[] = { "FR", "EN" };
   for (uint8_t i = 0; i < 2; i++) {
     bool active = i == reglages.langue;
@@ -175,8 +175,8 @@ static const Categorie categories[] = {
   { "Connexion",   "Network",  LV_SYMBOL_WIFI,      0x0A84FF, pageConnexion, wifiPageExit },
   { "Molette",     "Wheel",    LV_SYMBOL_REFRESH,   0xFF375F, pageMolette,   nullptr      },
   { "Langue",      "Language", LV_SYMBOL_KEYBOARD,  0x30D158, pageLangue,    nullptr      },
-  { "Mise a jour", "Update",   LV_SYMBOL_DOWNLOAD,  0x64D2FF, majPageCreate, majPageExit  },
-  { "Systeme",     "System",   LV_SYMBOL_SETTINGS,  0x8E8E93, infosCreate,   infosExit    },
+  { "Mise à jour", "Update",   LV_SYMBOL_DOWNLOAD,  0x64D2FF, majPageCreate, majPageExit  },
+  { "Système",     "System",   LV_SYMBOL_SETTINGS,  0x8E8E93, infosCreate,   infosExit    },
 };
 static const uint8_t NB_CATEGORIES = sizeof(categories) / sizeof(categories[0]);
 static lv_obj_t *lignes[NB_CATEGORIES];
@@ -210,7 +210,7 @@ static void resetCb(lv_event_t *e) {
   if (lv_event_get_code(e) == LV_EVENT_DEFOCUSED || resetArme == false) {
     resetArme = lv_event_get_code(e) != LV_EVENT_DEFOCUSED;
     lv_label_set_text(labelReset, resetArme ? T("Confirmer ?", "Confirm?")
-                                            : T("Reinitialiser", "Reset settings"));
+                                            : T("Réinitialiser", "Reset settings"));
     return;
   }
   resetArme = false;
@@ -224,24 +224,33 @@ static void resetCb(lv_event_t *e) {
 
 void reglagesCreate(lv_obj_t *contenu) {
   resetArme = false;
-  lv_obj_set_style_pad_row(contenu, uiPx(5), 0);
+  lv_obj_set_style_pad_row(contenu, uiPx(2), 0);
 
   for (uint8_t i = 0; i < NB_CATEGORIES; i++) {
     const Categorie &k = categories[i];
     lv_obj_t *btn = lv_button_create(contenu);
     lv_obj_set_size(btn, lv_pct(100), LV_SIZE_CONTENT);
     themeCarte(btn);
-    lv_obj_set_style_pad_ver(btn, uiPx(6), 0);
+    // Comme le menu : sur le noir au repos, une pilule teintée sous la ligne choisie
+    lv_obj_set_style_bg_opa(btn, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_radius(btn, LV_RADIUS_CIRCLE, 0);
+    for (lv_state_t st : { LV_STATE_FOCUSED, LV_STATE_FOCUS_KEY }) {
+      lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, st);
+      lv_obj_set_style_bg_color(btn, lv_color_mix(lv_color_hex(k.couleur), lv_color_hex(COUL_FOND), 64), st);
+      lv_obj_set_style_border_opa(btn, LV_OPA_TRANSP, st);
+    }
+    lv_obj_set_style_pad_ver(btn, uiPx(5), 0);
+    lv_obj_set_style_pad_left(btn, uiPx(5), 0);
     lv_obj_set_flex_flow(btn, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(btn, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(btn, uiPx(8), 0);
     lv_obj_add_flag(btn, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
 
-    int32_t cote = uiPx(26);
+    int32_t cote = uiPx(34);
     lv_obj_t *pastille = lv_obj_create(btn);
     lv_obj_remove_style_all(pastille);
     lv_obj_set_size(pastille, cote, cote);
-    lv_obj_set_style_radius(pastille, cote * 30 / 100, 0);
+    lv_obj_set_style_radius(pastille, LV_RADIUS_CIRCLE, 0);
     lv_obj_set_style_bg_color(pastille, lv_color_hex(k.couleur), 0);
     lv_obj_set_style_bg_opa(pastille, LV_OPA_COVER, 0);
     lv_obj_set_clickable(pastille, false);
@@ -249,18 +258,30 @@ void reglagesCreate(lv_obj_t *contenu) {
     lv_label_set_text(ico, k.icone);
     lv_obj_set_style_text_font(ico, uiGabarit().texte, 0);
     lv_obj_set_style_text_color(ico, lv_color_white(), 0);
+    lv_obj_set_style_text_font(ico, uiGabarit().titre, 0);
     lv_obj_center(ico);
 
-    lv_obj_t *nom = lv_label_create(btn);
-    lv_label_set_text(nom, T(k.nom, k.nomEn));
-    lv_obj_set_flex_grow(nom, 1);
-    lv_obj_set_width(nom, 1);
-    lv_label_set_long_mode(nom, LV_LABEL_LONG_MODE_DOTS);
+    // Nom, et sous lui l'état actuel en petit (comme sur une montre) : jamais coupé en deux
+    lv_obj_t *textes = lv_obj_create(btn);
+    lv_obj_remove_style_all(textes);
+    lv_obj_set_flex_grow(textes, 1);
+    lv_obj_set_size(textes, 1, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(textes, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_clickable(textes, false);
 
-    lv_obj_t *val = lv_label_create(btn);
-    lv_label_set_text_fmt(val, "%s " LV_SYMBOL_RIGHT, resume(i));
-    lv_obj_set_style_text_font(val, uiGabarit().mini, 0);
-    lv_obj_set_style_text_color(val, lv_color_hex(COUL_TEXTE_2), 0);
+    lv_obj_t *nom = lv_label_create(textes);
+    lv_label_set_text(nom, T(k.nom, k.nomEn));
+    lv_obj_set_width(nom, lv_pct(100));
+    lv_label_set_long_mode(nom, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(nom, lv_font_get_line_height(uiGabarit().texte));
+
+    const char *r = resume(i);
+    if (r[0]) {
+      lv_obj_t *val = lv_label_create(textes);
+      lv_label_set_text(val, r);
+      lv_obj_set_style_text_font(val, uiGabarit().mini, 0);
+      lv_obj_set_style_text_color(val, lv_color_hex(COUL_ACCENT), 0);
+    }
 
     lv_obj_add_event_cb(btn, categorieCb, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
     lignes[i] = btn;
@@ -272,7 +293,7 @@ void reglagesCreate(lv_obj_t *contenu) {
   themeCarte(btnReset);
   lv_obj_set_style_margin_top(btnReset, uiPx(8), 0);
   labelReset = lv_label_create(btnReset);
-  lv_label_set_text(labelReset, T("Reinitialiser", "Reset settings"));
+  lv_label_set_text(labelReset, T("Réinitialiser", "Reset settings"));
   lv_obj_set_style_text_color(labelReset, lv_color_hex(COUL_ROUGE), 0);
   lv_obj_center(labelReset);
   lv_obj_add_event_cb(btnReset, resetCb, LV_EVENT_CLICKED,   nullptr);

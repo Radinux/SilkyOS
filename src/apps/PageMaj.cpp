@@ -32,15 +32,15 @@ static void majPage(lv_timer_t *) {
   uint32_t couleur = COUL_TEXTE;
   switch (e) {
     case FOTA_JAMAIS:
-      lv_label_set_text(labelEtat, wifi ? T("Pas encore verifie", "Not checked yet") : T("En attente du WiFi", "Waiting for WiFi"));
+      lv_label_set_text(labelEtat, wifi ? T("Pas encore vérifié", "Not checked yet") : T("En attente du WiFi", "Waiting for WiFi"));
       couleur = COUL_TEXTE_2;
       break;
     case FOTA_VERIFICATION:
-      lv_label_set_text(labelEtat, T("Verification...", "Checking..."));
+      lv_label_set_text(labelEtat, T("Vérification…", "Checking…"));
       couleur = COUL_TEXTE_2;
       break;
     case FOTA_A_JOUR:
-      lv_label_set_text(labelEtat, langueAnglais() ? LV_SYMBOL_OK "  Up to date" : LV_SYMBOL_OK "  A jour");
+      lv_label_set_text(labelEtat, langueAnglais() ? LV_SYMBOL_OK "  Up to date" : LV_SYMBOL_OK "  À jour");
       couleur = COUL_VERT;
       break;
     case FOTA_DISPONIBLE:
@@ -62,20 +62,20 @@ static void majPage(lv_timer_t *) {
   if (e == FOTA_BATTERIE) {
     lv_label_set_text(labelDetail, T("Batterie trop faible : branche l'USB pour installer", "Battery too low: plug in USB to install"));
   } else if (!wifi) {
-    lv_label_set_text(labelDetail, T("Active le WiFi (Reglages > WiFi) pour verifier", "Turn on WiFi (Settings > Network) to check"));
+    lv_label_set_text(labelDetail, T("Active le WiFi (Réglages > WiFi) pour vérifier", "Turn on WiFi (Settings > Network) to check"));
   } else if (minutes == UINT32_MAX) {
     lv_label_set_text(labelDetail, "");
   } else if (minutes == 0) {
-    lv_label_set_text(labelDetail, T("Verifie a l'instant", "Checked just now"));
+    lv_label_set_text(labelDetail, T("Vérifié à l'instant", "Checked just now"));
   } else if (minutes < 60) {
-    lv_label_set_text_fmt(labelDetail, T("Verifie il y a %lu min", "Checked %lu min ago"), (unsigned long)minutes);
+    lv_label_set_text_fmt(labelDetail, T("Vérifié il y a %lu min", "Checked %lu min ago"), (unsigned long)minutes);
   } else {
-    lv_label_set_text_fmt(labelDetail, T("Verifie il y a %lu h", "Checked %lu h ago"), (unsigned long)(minutes / 60));
+    lv_label_set_text_fmt(labelDetail, T("Vérifié il y a %lu h", "Checked %lu h ago"), (unsigned long)(minutes / 60));
   }
 
   bool installer = e == FOTA_DISPONIBLE || e == FOTA_BATTERIE;
   lv_label_set_text(labelBouton, installer ? (langueAnglais() ? LV_SYMBOL_DOWNLOAD "  Install" : LV_SYMBOL_DOWNLOAD "  Installer")
-                                           : (langueAnglais() ? LV_SYMBOL_REFRESH "  Check" : LV_SYMBOL_REFRESH "  Verifier"));
+                                           : (langueAnglais() ? LV_SYMBOL_REFRESH "  Check" : LV_SYMBOL_REFRESH "  Vérifier"));
   bool possible = wifi && e != FOTA_VERIFICATION;
   lv_obj_set_state(btnVerifier, LV_STATE_DISABLED, !possible);
   lv_obj_set_style_text_color(labelBouton, lv_color_hex(possible ? COUL_ACCENT : COUL_TEXTE_2), 0);
@@ -89,7 +89,7 @@ static void verifierCb(lv_event_t *) {
   }
   fotaVerifierMaintenant();        // La tâche réseau s'en charge
   dernierEtat = -1;
-  lv_label_set_text(labelEtat, T("Verification...", "Checking..."));
+  lv_label_set_text(labelEtat, T("Vérification…", "Checking…"));
   lv_obj_set_style_text_color(labelEtat, lv_color_hex(COUL_TEXTE_2), 0);
 }
 
@@ -132,12 +132,12 @@ void majPageCreate(lv_obj_t *contenu) {
   lv_obj_set_size(btnVerifier, lv_pct(100), LV_SIZE_CONTENT);
   themeCarte(btnVerifier);
   labelBouton = lv_label_create(btnVerifier);
-  lv_label_set_text(labelBouton, langueAnglais() ? LV_SYMBOL_REFRESH "  Check" : LV_SYMBOL_REFRESH "  Verifier");
+  lv_label_set_text(labelBouton, langueAnglais() ? LV_SYMBOL_REFRESH "  Check" : LV_SYMBOL_REFRESH "  Vérifier");
   lv_obj_center(labelBouton);
   lv_obj_add_event_cb(btnVerifier, verifierCb, LV_EVENT_CLICKED, nullptr);
 
   lv_obj_t *note = lv_label_create(contenu);
-  lv_label_set_text(note, T("Quand une version plus recente est trouvee, Silky demande avant de l'installer. Si elle ne demarre pas, SilkyOS revient a celle-ci.",
+  lv_label_set_text(note, T("Quand une version plus récente est trouvée, Silky demande avant de l'installer. Si elle ne démarre pas, SilkyOS revient à celle-ci.",
                             "When a newer version is found, Silky asks before installing it. If it fails to start, SilkyOS goes back to this one."));
   lv_obj_set_width(note, lv_pct(100));
   lv_obj_set_style_pad_hor(note, uiPx(4), 0);

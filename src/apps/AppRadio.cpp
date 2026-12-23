@@ -39,7 +39,7 @@ static void majSignal() {
     lv_bar_set_value(barreSignal, 0, LV_ANIM_ON);
     lv_label_set_text(labelSignal, "-");
     lv_label_set_text(labelQualite, "-");
-    lv_label_set_text(labelNom, "Radio eteinte");
+    lv_label_set_text(labelNom, "Radio éteinte");
     return;
   }
 
@@ -132,7 +132,7 @@ void radioCreate(lv_obj_t *contenu) {
   // --- Droite : signal, volume, boutons ---
   barreSignal = creerJauge(droite, "Signal", &labelSignal);
   lv_bar_set_range(barreSignal, 0, 60);
-  labelQualite = creerInfo(droite, "Qualite");
+  labelQualite = creerInfo(droite, "Qualité");
   labelVolume  = creerInfo(droite, "Volume");
 
   lv_obj_t *rangee = creerRangeeVide(droite);

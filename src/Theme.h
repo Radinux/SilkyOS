@@ -25,6 +25,7 @@ extern const Palette *paletteActive;
 
 void        themeInit();                    // Styles + palette sauvegardée
 void        themeAppliquer(uint8_t index);  // Change de palette
+void        themeAccentApp(uint32_t couleur);   // Accent de l'app ouverte (0 : celui du thème)
 void        themeAdapter();                 // Après une rotation : marges et police à la nouvelle taille
 void        themeCarte(lv_obj_t *obj);      // Style carte + surbrillance au focus
 const char *themeOptions();

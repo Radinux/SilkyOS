@@ -3,6 +3,7 @@
 #include <Preferences.h>
 #include <math.h>
 #include "../Ui.h"
+#include "../Widgets.h"
 #include "../Lvgl.h"
 #include "../Theme.h"
 
@@ -79,7 +80,7 @@ static void dessiner() {
 static void majScores() {
   lv_label_set_text_fmt(labelMoi,   "%u", scoreMoi);
   lv_label_set_text_fmt(labelSilky, "%u", scoreSilky);
-  lv_label_set_text_fmt(labelSerie, T("Serie %u   Record %u", "Streak %u   Best %u"), serie, record);
+  lv_label_set_text_fmt(labelSerie, T("Série %u   Record %u", "Streak %u   Best %u"), serie, record);
 }
 
 static void message(const char *texte) {
@@ -124,7 +125,7 @@ static void marquer(bool pourMoi) {
     if (scoreMoi > scoreSilky) {
       serie++;
       if (serie > record) { record = serie; sauverRecord(); }
-      snprintf(txt, sizeof(txt), T("Gagne %u-%u !\nClic pour rejouer", "You win %u-%u!\nClick to replay"), scoreMoi, scoreSilky);
+      snprintf(txt, sizeof(txt), T("Gagné %u-%u !\nClic pour rejouer", "You win %u-%u!\nClick to replay"), scoreMoi, scoreSilky);
     } else {
       serie = 0;
       snprintf(txt, sizeof(txt), T("Perdu %u-%u\nClic pour rejouer", "You lose %u-%u\nClick to replay"), scoreMoi, scoreSilky);
@@ -275,18 +276,13 @@ void duelCreate(lv_obj_t *contenu) {
   balle    = creerBloc(COUL_TEXTE, true);
 
   labelMessage = lv_label_create(plateau);
-  lv_obj_set_style_text_align(labelMessage, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_style_text_color(labelMessage, lv_color_hex(COUL_TEXTE), 0);
-  lv_obj_set_style_bg_color(labelMessage, lv_color_hex(COUL_FOND), 0);
-  lv_obj_set_style_bg_opa(labelMessage, LV_OPA_80, 0);
-  lv_obj_set_style_pad_all(labelMessage, uiPx(8), 0);
-  lv_obj_set_style_radius(labelMessage, uiPx(8), 0);
+  styleMessageJeu(labelMessage, 0xBF5AF2);
   lv_obj_center(labelMessage);
 
   serie = 0;
   nouvellePartie();
   etat = FIN;
-  message(T("Toi contre Silky\nPremier a 7\nClic pour jouer", "You vs Silky\nFirst to 7\nClick to play"));
+  message(T("Toi contre Silky\nPremier à 7\nClic pour jouer", "You vs Silky\nFirst to 7\nClick to play"));
 
   lvglCaptureEncodeur(true);
   timerJeu = lv_timer_create(boucle, 20, nullptr);

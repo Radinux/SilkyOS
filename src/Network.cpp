@@ -179,10 +179,10 @@ String netGetSSID() {
 const char *netGetStatusText() {
   switch (etat) {
     case ETAT_PORTAIL:   return "Portail actif";
-    case ETAT_CONNEXION: return "Connexion...";
-    case ETAT_CONNECTE:  return netIsConnected() ? "Connecte" : "Deconnecte";
-    case ETAT_ECHEC:     return "Echec";
-    default:             return "Desactive";
+    case ETAT_CONNEXION: return "Connexion…";
+    case ETAT_CONNECTE:  return netIsConnected() ? "Connecté" : "Déconnecté";
+    case ETAT_ECHEC:     return "Échec";
+    default:             return "Désactivé";
   }
 }
 

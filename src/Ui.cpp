@@ -59,13 +59,17 @@ const Gabarit &uiGabarit() {
   g.paysage = l > h;
 
   // L'échelle de texte : un seul endroit pour la changer
-  g.mini   = &lv_font_montserrat_12;
-  g.texte  = &lv_font_montserrat_14;
-  g.titre  = &lv_font_montserrat_20;
-  g.grande = &lv_font_montserrat_28;
-  g.geante = &lv_font_montserrat_48;
+  g.mini   = &silky_12;               // Inter, avec accents (fonte/generer_polices.sh)
+  g.texte  = &silky_14;
+  g.titre  = &silky_20;
+  g.grande = &silky_28;
+  g.geante = &silky_48;
   g.icone  = &silky_icones_20;
   g.iconeGrande = &silky_icones_32;
+  g.chiffres       = &silky_chiffres_96;
+  g.chiffresMoyens = &silky_chiffres_64;
+  g.chiffresPetits = &silky_chiffres_52;
+  g.chiffresAnneau = &silky_chiffres_40;
   return g;
 }
 
@@ -190,6 +194,7 @@ void uiChargerEcran(lv_obj_t *ecran, lv_obj_t *contenu, lv_screen_load_anim_t an
 // ================= Navigation =================
 void uiAfficherMenu(lv_screen_load_anim_t anim) {
   appActive = -1;
+  themeAccentApp(0);                            // Le menu reprend la couleur du thème
   launcherAfficher(selection, anim);
   barresMontrer();                              // Pas sur le boot screen, partout ensuite
 }
@@ -197,6 +202,7 @@ void uiAfficherMenu(lv_screen_load_anim_t anim) {
 // Note : onCreate d'une app est rappelée quand on revient d'une de ses sous-pages
 void uiOuvrirApp(int8_t index, lv_screen_load_anim_t anim) {
   selection = appActive = index;
+  themeAccentApp(apps[index].couleur);          // Chaque app a sa couleur
 
   lv_obj_t *ecran;
   lv_obj_t *contenu = uiCreerEcran(appNom(index), &ecran);

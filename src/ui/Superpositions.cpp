@@ -25,7 +25,7 @@ static void creerEcranMaj() {
 
   // Polices et tailles : posées quand l'écran apparaît (l'écran a pu tourner depuis le démarrage)
   titreMaj = creerTexte(voileMaj, LV_FONT_DEFAULT, 0xFFFFFF);
-  lv_label_set_text(titreMaj, T("Mise a jour", "Update"));
+  lv_label_set_text(titreMaj, T("Mise à jour", "Update"));
 
   // Portrait : anneau façon montre, pourcentage au centre
   arcMaj = lv_arc_create(voileMaj);
@@ -108,15 +108,15 @@ static void majEcranMaj() {
     uint32_t c, cTexte;
     switch (etat) {
       case OTA_EN_COURS:
-        lv_label_set_text(etatMaj, T("Ne pas eteindre", "Do not turn off"));
+        lv_label_set_text(etatMaj, T("Ne pas éteindre", "Do not turn off"));
         c = COUL_ACCENT;  cTexte = COUL_TEXTE_2;
         break;
       case OTA_REUSSI:
-        lv_label_set_text(etatMaj, T("Redemarrage...", "Restarting..."));
+        lv_label_set_text(etatMaj, T("Redémarrage…", "Restarting…"));
         c = cTexte = COUL_VERT;
         break;
       default:
-        lv_label_set_text(etatMaj, T("Echec", "Failed"));
+        lv_label_set_text(etatMaj, T("Échec", "Failed"));
         c = cTexte = COUL_ROUGE;
         debutEchec = millis();
         break;
@@ -255,7 +255,7 @@ static void ouvrirQuestion() {
 
   voileQuestion = uiCreerVoile();
   lv_obj_t *titre = creerTexteAlerte(voileQuestion, uiGabarit().grande, COUL_ACCENT);
-  lv_label_set_text(titre, T("Mise a jour", "Update"));
+  lv_label_set_text(titre, T("Mise à jour", "Update"));
   lv_obj_t *texte = creerTexteAlerte(voileQuestion, uiGabarit().texte, COUL_TEXTE);
   lv_label_set_text_fmt(texte, T("SilkyOS %s est disponible.\nL'installer maintenant ?",
                                  "SilkyOS %s is available.\nInstall it now?"), fotaVersionDistante());

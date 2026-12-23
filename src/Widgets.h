@@ -43,6 +43,10 @@ void      boutonSetTexte(lv_obj_t *btn, const char *texte, uint32_t couleur);
 // grands chiffres, ils ont toute la largeur de l'écran
 lv_obj_t *creerCadran(lv_obj_t *parent);
 
+// Anneau de montre : un cercle qui se remplit (0 à 1000), avec une colonne centrée dedans
+// pour y poser les chiffres. Renvoie l'arc ; *interieur reçoit la colonne.
+lv_obj_t *creerAnneau(lv_obj_t *parent, int32_t diametre, lv_obj_t **interieur);
+
 // Fine ligne de progression (0 à 1000), sur toute la largeur de son parent
 lv_obj_t *creerProgression(lv_obj_t *parent);
 
@@ -63,5 +67,9 @@ void rendreConsultable(lv_obj_t *obj);
 // Paysage : le contenu devient deux colonnes côte à côte (gauche ~55 %, droite ~45 %).
 // Portrait : gauche et droite valent simplement le contenu, rien ne change.
 void creerColonnes(lv_obj_t *contenu, lv_obj_t **gauche, lv_obj_t **droite);
+
+// Message par-dessus un plateau de jeu ("Clic pour jouer", "Perdu !") : pilule sombre
+// cerclée de la couleur du jeu, texte centré
+void styleMessageJeu(lv_obj_t *label, uint32_t couleur);
 
 #endif

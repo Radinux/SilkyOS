@@ -306,7 +306,7 @@ void meteoTache() {
 
 // ---------- Codes météo WMO ----------
 const char *meteoDescription(uint8_t c) {
-  if (c == 0)  return T("Ciel degage", "Clear sky");
+  if (c == 0)  return T("Ciel dégagé", "Clear sky");
   if (c <= 2)  return T("Peu nuageux", "Partly cloudy");
   if (c == 3)  return T("Couvert", "Overcast");
   if (c <= 48) return T("Brouillard", "Fog");

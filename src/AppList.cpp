@@ -26,7 +26,7 @@ void musiqueExit();
 const App apps[] = {
   //  nom         en           icone          couleur   onCreate        onExit        onFond
   { "Horloge",   "Clock",     ICO_HORLOGE,   0x5E5CE6, horlogeCreate,  horlogeExit,  nullptr      },
-  { "Meteo",     "Weather",   ICO_METEO,     0x64D2FF, meteoCreate,    meteoExit,    nullptr      },
+  { "Météo",     "Weather",   ICO_METEO,     0x64D2FF, meteoCreate,    meteoExit,    nullptr      },
   { "Notifs",    "Alerts",    ICO_NOTIF,     0xFF453A, notifsCreate,   notifsExit,   nullptr      },
   { "Musique",   "Music",     ICO_MUSIQUE,   0xBF5AF2, musiqueCreate,  musiqueExit,  nullptr      },
   { "Chrono",    "Stopwatch", ICO_CHRONO,    0x30D158, chronoCreate,   chronoExit,   nullptr      },
@@ -34,7 +34,7 @@ const App apps[] = {
   //{ "Radio",     "Radio",     ICO_RADIO,     0xBF5AF2, radioCreate,    radioExit,    nullptr      },
   { "Lampe",     "Torch",     ICO_LAMPE,     0xFFB340, lampeCreate,    lampeExit,    nullptr      },
   { "Jeux",      "Games",     ICO_JEU,       0xFFD60A, jeuxCreate,     jeuxExit,     nullptr      },
-  { "Reglages",  "Settings",  ICO_REGLAGES,  0xFF9800, reglagesCreate, reglagesExit, nullptr      },
+  { "Réglages",  "Settings",  ICO_REGLAGES,  0xFF9800, reglagesCreate, reglagesExit, nullptr      },
 };
 
 const uint8_t NB_APPS = sizeof(apps) / sizeof(apps[0]);

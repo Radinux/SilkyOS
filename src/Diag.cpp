@@ -7,10 +7,10 @@
 const char *diagRaisonReset() {
   switch (esp_reset_reason()) {
     case ESP_RST_POWERON:  return T("Mise sous tension", "Power on");
-    case ESP_RST_SW:       return T("Redemarrage logiciel", "Software restart");
+    case ESP_RST_SW:       return T("Redémarrage logiciel", "Software restart");
     case ESP_RST_PANIC:    return T("PANIC (crash)", "PANIC (crash)");
     case ESP_RST_INT_WDT:  return T("Watchdog interruption", "Interrupt watchdog");
-    case ESP_RST_TASK_WDT: return T("Watchdog tache", "Task watchdog");
+    case ESP_RST_TASK_WDT: return T("Watchdog tâche", "Task watchdog");
     case ESP_RST_WDT:      return T("Autre watchdog", "Other watchdog");
     case ESP_RST_BROWNOUT: return T("BROWNOUT (tension)", "BROWNOUT (voltage)");
     default:               return T("Inconnue", "Unknown");

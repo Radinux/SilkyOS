@@ -143,6 +143,20 @@ static void encoderReadCb(lv_indev_t *indev, lv_indev_data_t *data) {
   }
 
   // ---- Rotation ----
+  // Crans tournés pendant qu'une page défilait : gardés, et rejoués un par un à l'arrivée
+  static int8_t    enAttente   = 0;
+  lv_obj_t *focusActuel = lv_group_get_focused(groupe);
+  if (enAttente && (capture || focusActuel == nullptr || lv_obj_get_screen(focusActuel) != lv_screen_active()))
+    enAttente = 0;                            // Écran changé, jeu lancé : on oublie
+  if (diff != 0 && enAttente != 0 && (diff > 0) != (enAttente > 0))
+    enAttente = 0;                            // Changement de sens : on repart de zéro
+  bool rejoue = false;
+  if (diff == 0 && enAttente != 0 && !defilementEnCours()) {
+    diff = enAttente > 0 ? 1 : -1;
+    enAttente -= diff;
+    rejoue = true;
+  }
+
   if (capture) {
     // Un jeu a pris l'encodeur : les crans sont pour lui
     evtRotation += diff;
@@ -164,10 +178,17 @@ static void encoderReadCb(lv_indev_t *indev, lv_indev_data_t *data) {
     dernierCranFocus = maintenant;
     int gain = vitesseFocus > 25 ? 3 : vitesseFocus > 14 ? 2 : 1;
 
-    diff = (diff > 0) ? 1 : -1;               // Un cran à la fois
+    // Un cran à la fois : ceux qui arrivent groupés attendent leur tour, comme pendant un défilement
+    int32_t sens = (diff > 0) ? 1 : -1;
+    if (gain == 1) enAttente = (int8_t)constrain(enAttente + diff - sens, -4, 4);
+    diff = sens;
     bool versBas = (diff > 0);
 
-    if (focusAuBout(versBas) && peutDefiler(versBas)) {
+    if (gain == 1 && defilementEnCours()) {
+      // Pendant un défilement : le cran attend la fin (au plus 4 d'avance), puis il est rejoué
+      enAttente = (int8_t)constrain(enAttente + diff, -4, 4);
+      diff = 0;
+    } else if (focusAuBout(versBas) && peutDefiler(versBas)) {
       // Au bout des widgets, mais il reste de la page à voir : on la fait défiler
       evtScroll += diff;
       diff = 0;
@@ -178,8 +199,9 @@ static void encoderReadCb(lv_indev_t *indev, lv_indev_data_t *data) {
         else         lv_group_focus_prev(groupe);
       }
       diff = 0;
-    } else if (defilementEnCours()) {
-      diff = 0;                               // Rien pendant un défilement
+    } else if (rejoue && focusAuBout(versBas)) {
+      diff = 0;                               // Un cran en attente ne fait pas reboucler la liste
+      enAttente = 0;
     }
     // Sinon, LVGL déplace le focus, et reboucle au début ou à la fin si besoin
   }
@@ -224,6 +246,7 @@ void lvglInit() {
   // Buffer dimensionné sur le plus grand côté : valable en portrait ET en paysage
   int32_t cote  = (w > h) ? w : h;
   size_t taille = cote * LIGNES_BUFFER * sizeof(uint16_t);
+  // Un seul tampon, envoi bloquant : l'envoi en DMA (deux tampons) figeait Silky
   void *buf = heap_caps_malloc(taille, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
   lv_display_set_buffers(disp, buf, nullptr, taille, LV_DISPLAY_RENDER_MODE_PARTIAL);
 
