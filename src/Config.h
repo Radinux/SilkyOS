@@ -12,10 +12,11 @@
 #define SI_I2C_SDA      18    // Données I2C
 #define AUDIO_MUTE_PIN   3    // Mute matériel, piloté par la bibliothèque (1 = son coupé)
 #define AMP_EN_PIN      10    // Ampli audio (1 = actif)
+#define SI_RCLK_PIN     14    // Horloge 32,768 kHz fournie au SI4732 (patte 13, RCLK) à la place du quartz
 // Orientation "naturelle" du PCB pour LovyanGFX (0-3).
 // C'est le 0° vu par l'utilisateur.
 #define ROTATION_BASE  2
-#define SILKY_VERSION  "0.19"  // Version affichée dans le menu "A propos"
-#define SILKY_BUILD  19      // Entier qui augmente à chaque version publiée
+#define SILKY_VERSION  "0.20"  // Version affichée dans le menu "A propos"
+#define SILKY_BUILD  20      // Entier qui augmente à chaque version publiée
 
 #endif

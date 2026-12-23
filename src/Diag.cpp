@@ -3,6 +3,7 @@
 #include "Langue.h"
 #include "Diag.h"
 #include "Lvgl.h"
+#include "Radio.h"
 
 const char *diagRaisonReset() {
   switch (esp_reset_reason()) {
@@ -43,6 +44,7 @@ void diagSerie() {
       case 'm': lvglSimuler( 0, false, false, true);  break;
       case 's': lvglEnvoyerCapture();                 break;
       case 'n': notifExemple();                       break;
+      case 'f': radioDiagnostic();                    break;
     }
   }
 }

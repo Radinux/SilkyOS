@@ -78,13 +78,15 @@ static void sauverScan() {
 
 // ---------- Réglages de réception ----------
 static void appliquerSignal() {
-  if (faible) {
-    rx.setFmStereoOff();                        // Mono : beaucoup moins de souffle
-    rx.setAutomaticGainControl(1, 0);           // AGC coupé, atténuation nulle : gain maximal
-  } else {
-    rx.setFmStereoOn();
-    rx.setAutomaticGainControl(0, 0);           // AGC automatique
-  }
+  // Le mélange stéréo/mono suit le niveau du signal : seuils à 127 dBµV = toujours mono.
+  // (setFmStereoOff/On de la bibliothèque sont vides : on règle les propriétés nous-mêmes.)
+  // Les deux jeux de propriétés, selon la génération de puce ; valeurs d'usine 49 et 30
+  uint8_t seuilStereo = faible ? 127 : 49, seuilMono = faible ? 127 : 30;
+  rx.setFmBlendRssiStereoThreshold(seuilStereo);
+  rx.setFmBLendRssiMonoThreshold(seuilMono);
+  rx.setFmBlendStereoThreshold(seuilStereo);
+  rx.setFmBlendMonoThreshold(seuilMono);
+  rx.setAutomaticGainControl(faible ? 1 : 0, 0);  // Faible : AGC coupé, atténuation nulle = gain maximal
 }
 
 // Seuils d'une "vraie" station : plus bas en mode signal faible
@@ -109,7 +111,11 @@ bool radioAllumer() {
   }
 
   // 3. Démarrage en FM
-  rx.setup(SI_RESET_PIN, 0);                    // 0 = démarrage en FM (1 = AM)
+  // Horloge externe : le 32,768 kHz vient de l'ESP32 (radioHorlogeInit) par un fil sur la
+  // patte 13 (RCLK), le quartz d'origine est retiré. Prédiviseur 1, référence 32 768 Hz
+  rx.setRefClock(32768);
+  rx.setRefClockPrescaler(1);
+  rx.setup(SI_RESET_PIN, 0, 0, SI473X_ANALOG_AUDIO, XOSCEN_RCLK);   // FM, sortie analogique
   rx.setAudioMuteMcuPin(AUDIO_MUTE_PIN);        // La bibliothèque gère le mute matériel
   rx.setFM(RADIO_F_MIN, RADIO_F_MAX, frequence, RADIO_PAS);
   rx.setFMDeEmphasis(1);                        // 50 µs : la norme européenne
@@ -385,6 +391,68 @@ uint8_t radioFavoris(uint16_t *f, uint8_t max) {
   uint8_t n = min(max, nbFavoris);
   memcpy(f, favoris, n * sizeof(uint16_t));
   return n;
+}
+
+// ---------- Horloge de référence ----------
+// Le quartz d'origine démarre mal : l'ESP32 fournit lui-même le 32,768 kHz (LEDC, canal 2 = timer 1 ;
+// le canal 0 du rétroéclairage reste sur le timer 0)
+void radioHorlogeInit() {
+  double f = ledcSetup(2, 32768, 1);   // 1 bit : rapport cyclique 50 %
+  ledcAttachPin(SI_RCLK_PIN, 2);
+  ledcWrite(2, 1);
+  Serial.printf("[Radio] Horloge %.1f Hz sur GPIO%d\n", f, SI_RCLK_PIN);
+}
+
+// ---------- Diagnostic (port série, commande 'f') ----------
+static void afficherRsq(const char *quoi) {
+  rx.getCurrentReceivedSignalQuality();
+  Serial.printf("  %s : RSSI %u dBuV, SNR %u dB, valide %d, pilote %d, multitrajet %u, decalage %d, AFC en butee %d\n",
+                quoi, rx.getCurrentRSSI(), rx.getCurrentSNR(), rx.getCurrentValidChannel(), rx.getCurrentPilot(),
+                rx.getCurrentMultipath(), (int8_t)rx.getCurrentSignedFrequencyOffset(), rx.getCurrentAfcRailIndicator());
+}
+
+void radioDiagnostic() {
+  bool etaitAllumee = allumee;
+  Serial.println("[Radio] ===== Diagnostic =====");
+  if (mode != LIBRE) radioArreterRecherche();
+  if (!allumee && !radioAllumer()) { Serial.println("  Puce introuvable sur le bus I2C"); return; }
+
+  rx.getFirmware();
+  Serial.printf("  Puce : Si47%02u, firmware %c.%c, revision %c\n", rx.getFirmwarePN(),
+                rx.getFirmwareFWMAJOR(), rx.getFirmwareFWMINOR(), rx.getFirmwareCHIPREV());
+  rx.getStatus(0, 1);
+  Serial.printf("  Demande %u.%02u MHz, puce accordee sur %u.%02u MHz, condensateur d'accord %u, erreur %d\n",
+                frequence / 100, frequence % 100, rx.getFrequency() / 100, rx.getFrequency() % 100,
+                rx.getAntennaTuningCapacitor(), rx.getStatusError());
+  rx.getAutomaticGainControl();
+  Serial.printf("  AGC %s, indice de gain %u, mode signal faible %d\n", rx.isAgcEnabled() ? "auto" : "force",
+                rx.getAgcGainIndex(), faible);
+  afficherRsq("Maintenant");
+
+  // Balayage : le niveau de chaque canal, son coupé
+  rx.setAudioMute(true);
+  uint16_t depart = frequence;
+  uint8_t  rMax = 0, sMax = 0, nonNuls = 0;
+  uint16_t fMax = 0;
+  uint32_t somme = 0;
+  for (uint16_t f = RADIO_F_MIN; f <= RADIO_F_MAX; f += RADIO_PAS) {
+    rx.setFrequency(f);
+    rx.getCurrentReceivedSignalQuality();
+    uint8_t r = rx.getCurrentRSSI(), s = rx.getCurrentSNR();
+    somme += r;
+    if (r) nonNuls++;
+    if (r > rMax) { rMax = r; fMax = f; }
+    if (s > sMax) sMax = s;
+    if (r >= 10 || s >= 5) Serial.printf("    %u.%u MHz : RSSI %u, SNR %u\n", f / 100, (f / 10) % 10, r, s);
+  }
+  Serial.printf("  Bande : RSSI max %u (%u.%u MHz), moyen %lu, canaux non nuls %u/%u, SNR max %u\n",
+                rMax, fMax / 100, (fMax / 10) % 10, (unsigned long)(somme / RADIO_NB_CANAUX), nonNuls, RADIO_NB_CANAUX, sMax);
+  rx.setFrequency(depart);
+  rx.RdsInit();
+  rx.setAudioMute(false);
+  afficherRsq("Retour");
+  if (!etaitAllumee) radioEteindre();
+  Serial.println("[Radio] ===== Fin =====");
 }
 
 // ---------- Boucle ----------
