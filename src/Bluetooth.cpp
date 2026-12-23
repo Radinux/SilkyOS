@@ -57,6 +57,57 @@ static volatile bool     abonne      = false;              // Le téléphone éc
 static volatile uint16_t mtu         = 23;                 // Taille max d'un paquet (négociée)
 static volatile uint32_t derniereInfo = 0;
 
+// Mode association : ouvert depuis Réglages > Bluetooth, fermé après 60 s
+static const uint32_t DUREE_ASSOCIATION = 60000;
+static volatile uint32_t associationFin = 0;
+static volatile bool     associationOuverte = false;
+static volatile int32_t  codeAffiche = -1;
+static volatile int8_t   resultatAssociation = 0;
+static NimBLEServer     *serveurBle = nullptr;
+static const uint16_t    AUCUNE = 0xFFFF;
+static volatile uint16_t poigneeOk = AUCUNE;       // La connexion authentifiée (le téléphone associé)
+static volatile uint16_t demande   = AUCUNE;       // Un inconnu qui attend qu'on accepte
+static volatile uint32_t demandeDebut = 0, refusFin = 0;
+static NimBLEAddress     adresseDemande;
+
+// Anti-spam : un appareil refusé (ou code faux, ou demande sans réponse) est ignoré un moment,
+// 2 min, puis le double à chaque récidive (30 min max)
+struct Refus { NimBLEAddress adresse; uint32_t fin; uint8_t fois; };
+static const uint8_t NB_REFUS = 8;
+static Refus refus[NB_REFUS];
+static portMUX_TYPE verrouRefus = portMUX_INITIALIZER_UNLOCKED;
+
+static void bannir(const NimBLEAddress &a) {
+  portENTER_CRITICAL(&verrouRefus);
+  uint8_t place = 0;
+  for (uint8_t i = 0; i < NB_REFUS; i++) {
+    if (refus[i].fois && refus[i].adresse == a) { place = i; break; }
+    if (refus[i].fin < refus[place].fin) place = i;           // Sinon la plus ancienne
+  }
+  if (!(refus[place].adresse == a)) refus[place].fois = 0;
+  refus[place].adresse = a;
+  if (refus[place].fois < 4) refus[place].fois++;
+  refus[place].fin = millis() + (120000UL << (refus[place].fois - 1));   // 2, 4, 8, 16 min...
+  if (refus[place].fin - millis() > 1800000UL) refus[place].fin = millis() + 1800000UL;
+  portEXIT_CRITICAL(&verrouRefus);
+  Serial.printf("[BT] %s ignore pendant %lu s\n", a.toString().c_str(),
+                (unsigned long)((refus[place].fin - millis()) / 1000));
+}
+
+static bool banni(const NimBLEAddress &a) {
+  bool b = false;
+  portENTER_CRITICAL(&verrouRefus);
+  for (uint8_t i = 0; i < NB_REFUS; i++)
+    if (refus[i].fois && refus[i].adresse == a && (int32_t)(millis() - refus[i].fin) < 0) b = true;
+  portEXIT_CRITICAL(&verrouRefus);
+  return b;
+}
+
+static bool associationActive() {
+  if (associationOuverte && (int32_t)(millis() - associationFin) >= 0) associationOuverte = false;
+  return associationOuverte;
+}
+
 // Musique du téléphone : écrite par la tâche réseau, lue par l'UI
 static portMUX_TYPE verrouMusique = portMUX_INITIALIZER_UNLOCKED;
 static EtatMusique  musique = {};
@@ -108,31 +159,69 @@ static const uint8_t CARTE_HID[] = {
 
 // ================= Tâche Bluetooth : callbacks courts, jamais de gros travail ici =================
 class CallbacksServeur : public NimBLEServerCallbacks {
-  void onConnect(NimBLEServer *, NimBLEConnInfo &info) override {
-    connecte = true;
-    abonne   = false;
-    mtu      = info.getMTU();
-    Serial.println("[BT] Telephone connecte");
-
-    // Télécommande : il faut une liaison chiffrée. Téléphone déjà associé : chiffrement
-    // silencieux. Sinon, il propose l'association (une fois par démarrage, pour ne pas harceler)
-    static bool associationProposee = false;
-    if (NimBLEDevice::isBonded(info.getIdAddress()) || !associationProposee) {
-      if (!NimBLEDevice::isBonded(info.getIdAddress())) associationProposee = true;
-      NimBLEDevice::startSecurity(info.getConnHandle());
+  void onConnect(NimBLEServer *s, NimBLEConnInfo &info) override {
+    mtu = info.getMTU();
+    // Un inconnu, hors du mode association : il patiente, Silky demande si on l'accepte.
+    // Un seul à la fois, et pas de nouvelle demande juste après un refus.
+    if (!NimBLEDevice::isBonded(info.getIdAddress()) && !associationActive()) {
+      if (demande == AUCUNE && (int32_t)(millis() - refusFin) >= 0 && !banni(info.getAddress())) {
+        adresseDemande = info.getAddress();
+        demande = info.getConnHandle();
+        demandeDebut = millis();
+        Serial.println("[BT] Appareil inconnu : demande d'association");
+      } else {
+        Serial.println("[BT] Appareil non associe : refuse");
+        s->disconnect(info);
+      }
+      return;
     }
+    abonne = false;
+    Serial.println("[BT] Telephone connecte");
+    // Associé : chiffrement silencieux. Nouveau : association avec le code affiché par Silky
+    NimBLEDevice::startSecurity(info.getConnHandle());
+  }
+
+  uint32_t onPassKeyDisplay() override {
+    uint32_t code = esp_random() % 1000000;
+    codeAffiche = (int32_t)code;
+    associationFin = millis() + DUREE_ASSOCIATION;   // Le temps de taper le code
+    return code;
   }
 
   void onAuthenticationComplete(NimBLEConnInfo &info) override {
-    hidPret = info.isEncrypted();
-    Serial.printf("[BT] Liaison %s\n", hidPret ? "chiffree : telecommande active" : "non chiffree");
+    bool ok = info.isEncrypted() && info.isAuthenticated();
+    codeAffiche = -1;
+    if (!ok) {
+      // Code faux, ou ancienne association "sans code" : on l'oublie, il faudra s'associer
+      hidPret = false;
+      if (associationActive()) resultatAssociation = -1;
+      if (!NimBLEDevice::isBonded(info.getIdAddress())) bannir(info.getAddress());   // Code faux
+      NimBLEDevice::deleteBond(info.getIdAddress());
+      Serial.println("[BT] Liaison non authentifiee : refusee");
+      if (serveurBle) serveurBle->disconnect(info);
+      return;
+    }
+    hidPret   = true;
+    connecte  = true;                            // Seulement maintenant : on peut lui parler
+    poigneeOk = info.getConnHandle();
+    if (associationActive()) {
+      resultatAssociation = 1;
+      associationOuverte = false;                // Un téléphone à la fois
+    }
+    Serial.println("[BT] Liaison chiffree et authentifiee : telecommande active");
   }
 
   void onMTUChange(uint16_t nouveau, NimBLEConnInfo &) override {
     mtu = nouveau;
   }
 
-  void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int raison) override {
+  void onDisconnect(NimBLEServer *, NimBLEConnInfo &info, int raison) override {
+    if (info.getConnHandle() == demande) demande = AUCUNE;
+    if (info.getConnHandle() != poigneeOk) {     // Un inconnu refusé : rien à défaire
+      NimBLEDevice::startAdvertising();
+      return;
+    }
+    poigneeOk = AUCUNE;
     connecte = false;
     abonne   = false;
     hidPret  = false;
@@ -490,17 +579,20 @@ void btInit() {
 
   NimBLEDevice::init(NOM_BLE);
   NimBLEDevice::setMTU(247);                   // On propose de gros paquets : moins de découpage
-  // Association "simple" (pas d'écran de code à comparer), mémorisée : nécessaire pour le HID
-  NimBLEDevice::setSecurityAuth(true, false, true);
-  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_NO_INPUT_OUTPUT);
+  // Association mémorisée, protégée par un code que Silky affiche (contre l'espionnage),
+  // en Secure Connections
+  NimBLEDevice::setSecurityAuth(true, true, true);
+  NimBLEDevice::setSecurityIOCap(BLE_HS_IO_DISPLAY_ONLY);
   NimBLEServer *serveur = NimBLEDevice::createServer();
+  serveurBle = serveur;
   serveur->setCallbacks(new CallbacksServeur());
 
   NimBLEService *service = serveur->createService(UUID_SERVICE);
   caracTx = service->createCharacteristic(UUID_TX, NIMBLE_PROPERTY::NOTIFY);
   caracTx->setCallbacks(new CallbacksTx());
   NimBLECharacteristic *caracRx =
-      service->createCharacteristic(UUID_RX, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
+      service->createCharacteristic(UUID_RX, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR |
+                                             NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN);
   caracRx->setCallbacks(new CallbacksRx());
   service->start();
 
@@ -525,8 +617,52 @@ void btInit() {
   Serial.printf("[BT] Visible sous le nom \"%s\"\n", NOM_BLE);
 }
 
+void btAssociation(bool actif) {
+  codeAffiche = -1;
+  resultatAssociation = 0;
+  associationFin = millis() + DUREE_ASSOCIATION;
+  associationOuverte = actif;
+}
+
+uint32_t btAssociationRestant() {
+  return associationActive() ? (associationFin - millis() + 999) / 1000 : 0;
+}
+
+int32_t btCodeAssociation()     { return codeAffiche; }
+int8_t  btAssociationResultat() { return resultatAssociation; }
+int     btNbAssocies()          { return NimBLEDevice::getNumBonds(); }
+
+bool btDemandeAssociation() { return demande != AUCUNE; }
+
+void btRepondreAssociation(bool accepter) {
+  uint16_t h = demande;
+  if (h == AUCUNE) return;
+  if (accepter) {
+    btAssociation(true);                         // Le code s'affichera quand le téléphone le demande
+    NimBLEDevice::startSecurity(h);
+  } else {
+    refusFin = millis() + 3000;                  // Petit répit pour tout le monde
+    bannir(adresseDemande);                      // Et lui, ignoré un bon moment
+    if (serveurBle) serveurBle->disconnect(h);
+  }
+  demande = AUCUNE;
+}
+
+void btOublierTout() {
+  NimBLEDevice::deleteAllBonds();
+  if (serveurBle) for (uint16_t h : serveurBle->getPeerDevices()) serveurBle->disconnect(h);
+}
+
 void btTache() {
   if (!fileLignes) return;
+
+  // Demande d'association laissée sans réponse : on raccroche
+  if (demande != AUCUNE && millis() - demandeDebut > 30000) {
+    uint16_t h = demande;
+    demande = AUCUNE;
+    bannir(adresseDemande);
+    if (serveurBle) serveurBle->disconnect(h);
+  }
 
   char *ligne;
   while (xQueueReceive(fileLignes, &ligne, 0) == pdTRUE) {

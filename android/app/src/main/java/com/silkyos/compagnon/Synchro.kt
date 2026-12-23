@@ -45,43 +45,54 @@ object Synchro {
             error("Permission Bluetooth refusée")
         }
 
+        // La liaison permanente est là (ou revient vite) : on passe par elle
+        EcouteNotifs.attendreLien()?.let { l ->
+            return EcouteNotifs.gatt.withLock { echanger(ctx, l, premierPlan, commande, etape) }
+        }
         val lien = LienBle(ctx)
         try {
             etape("Connexion à SilkyOS…")
-            lien.connecter(adresse)
-            etape("Envoi de l'heure…")
-            lien.envoyer(Protocole.heure())
-
-            if (commande != null) {
-                etape("Mise à jour des villes…")
-                lien.envoyer(commande)
-            } else {
-                etape("Lecture de l'état…")
-                lien.envoyer(Protocole.bonjour())
-            }
-            val info = lien.recevoir("info", 5_000)?.let(Protocole::lireInfo)
-                ?: error("SilkyOS ne répond pas (firmware à jour ?)")
-            Stockage.enregistrerInfo(ctx, info)
-
-            // Les villes de SilkyOS en priorité ; sinon, là où est le téléphone
-            val lieux = info.villes.ifEmpty { listOfNotNull(Meteo.position(ctx, premierPlan)) }
-            if (lieux.isEmpty()) return "Heure envoyée (pas de ville ni de position pour la météo)"
-
-            etape("Téléchargement de la météo…")
-            val meteo = try {
-                Meteo.telecharger(lieux)
-            } catch (e: Exception) {
-                return "Heure envoyée, météo indisponible : ${e.message}"
-            }
-            etape("Envoi de la météo…")
-            meteo.forEach { lien.envoyer(Protocole.meteo(it)) }
-            Stockage.enregistrerMeteo(ctx, meteo)
-            return "Heure et météo envoyées"
+            EcouteNotifs.gatt.withLock { lien.connecter(adresse) }
+            return EcouteNotifs.gatt.withLock { echanger(ctx, lien, premierPlan, commande, etape) }
         } finally {
-            // La connexion longue de la musique partage la liaison : ne pas la couper en sourdine
-            if (!EcouteNotifs.lienMusique) runCatching { lien.desabonner() }
+            // La liaison permanente partage le lien radio : ne pas la couper en sourdine
+            if (!EcouteNotifs.boucleActive) runCatching { lien.desabonner() }
             lien.fermer()
         }
+    }
+
+    /** Heure, état de SilkyOS (ou commande), météo : sur une liaison déjà établie. */
+    private suspend fun echanger(
+        ctx: Context, lien: LienBle, premierPlan: Boolean, commande: String?, etape: (String) -> Unit,
+    ): String {
+        etape("Envoi de l'heure…")
+        lien.envoyer(Protocole.heure())
+
+        if (commande != null) {
+            etape("Mise à jour des villes…")
+            lien.envoyer(commande)
+        } else {
+            etape("Lecture de l'état…")
+            lien.envoyer(Protocole.bonjour())
+        }
+        val info = lien.recevoir("info", 5_000)?.let(Protocole::lireInfo)
+            ?: error("SilkyOS ne répond pas (firmware à jour ?)")
+        Stockage.enregistrerInfo(ctx, info)
+
+        // Les villes de SilkyOS en priorité ; sinon, là où est le téléphone
+        val lieux = info.villes.ifEmpty { listOfNotNull(Meteo.position(ctx, premierPlan)) }
+        if (lieux.isEmpty()) return "Heure envoyée (pas de ville ni de position pour la météo)"
+
+        etape("Téléchargement de la météo…")
+        val meteo = try {
+            Meteo.telecharger(lieux)
+        } catch (e: Exception) {
+            return "Heure envoyée, météo indisponible : ${e.message}"
+        }
+        etape("Envoi de la météo…")
+        meteo.forEach { lien.envoyer(Protocole.meteo(it)) }
+        Stockage.enregistrerMeteo(ctx, meteo)
+        return "Heure et météo envoyées"
     }
 
     // ---------------------------------------------------------------- Arrière-plan

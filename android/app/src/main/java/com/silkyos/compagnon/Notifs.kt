@@ -32,16 +32,15 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Lancé par Android dès que l'accès aux notifications est accordé. Deux rôles :
- *  - recopier les notifications sur SilkyOS (connexion le temps de l'envoi) ;
- *  - la musique : tant qu'elle joue (ou est en pause depuis moins de 10 min), on garde
- *    la liaison avec SilkyOS, on lui envoie le morceau et on exécute ses commandes.
+ *  - garder la liaison permanente avec SilkyOS (voir demarrerLien) ;
+ *  - lui recopier les notifications, la musique (morceau, pochette) et exécuter ses commandes.
  */
 class EcouteNotifs : NotificationListenerService() {
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val gatt = Mutex()                        // Une seule suite d'opérations Bluetooth à la fois
     private val attente = ArrayDeque<List<String>>()  // Arrivées pendant une connexion : même envoi
                                                       // (chaque notif : les lignes de son icône, puis elle)
     private var derniere = ""                         // Anti-doublon (une appli republie souvent)
@@ -127,10 +126,13 @@ class EcouteNotifs : NotificationListenerService() {
         ctx.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
 
     private suspend fun envoyerNotifs(ctx: Context) = gatt.withLock {
+        val actif = lien?.takeIf { it.connecte }
+        // Silky hors de portée : la liaison permanente les enverra en revenant (les 5 dernières)
+        if (actif == null && boucleActive) return@withLock
         val lot = synchronized(attente) { attente.flatten().also { attente.clear() } }
         if (lot.isEmpty() || !permis(ctx)) return@withLock
-        lien?.takeIf { it.connecte }?.let { l ->              // La connexion longue est là : on s'en sert
-            runCatching { lot.forEach { l.envoyer(it) } }
+        if (actif != null) {                                      // La liaison est là : on s'en sert
+            runCatching { lot.forEach { actif.envoyer(it) } }
             return@withLock
         }
         val l = LienBle(ctx)
@@ -145,6 +147,7 @@ class EcouteNotifs : NotificationListenerService() {
     // ---------------------------------------------------------------- Musique
 
     override fun onListenerConnected() {
+        demarrerLien()
         val msm = getSystemService(MediaSessionManager::class.java) ?: return
         sessions = msm
         val moi = ComponentName(this, EcouteNotifs::class.java)
@@ -193,13 +196,6 @@ class EcouteNotifs : NotificationListenerService() {
         it == PlaybackState.STATE_PLAYING || it == PlaybackState.STATE_BUFFERING
     }
 
-    /** Faut-il garder la liaison ? Une musique, en lecture ou en pause depuis moins de 10 min. */
-    private fun musiqueActive(): Boolean {
-        val ctx = applicationContext
-        if (controleur == null || !Stockage.notifs(ctx) || Stockage.adresse(ctx) == null || !permis(ctx)) return false
-        return pauseDepuis == 0L || SystemClock.elapsedRealtime() - pauseDepuis < 10 * 60_000
-    }
-
     private fun etatMusique(): String {
         val c = controleur ?: return Protocole.musique(null)
         val m = c.metadata
@@ -217,7 +213,7 @@ class EcouteNotifs : NotificationListenerService() {
 
     private fun majMusique() {
         pauseDepuis = if (enLecture()) 0L else (pauseDepuis.takeIf { it != 0L } ?: SystemClock.elapsedRealtime())
-        if (musiqueActive() && enLecture()) demarrerLien()
+        demarrerLien()
         envoyerEtat()
         envoyerPochette()
     }
@@ -263,37 +259,67 @@ class EcouteNotifs : NotificationListenerService() {
     }
 
     /** La connexion longue : se reconnecte si SilkyOS s'éloigne, s'arrête quand la musique s'arrête. */
+    /** Faut-il une liaison ? Dès qu'un Silky est associé et que le Bluetooth est permis. */
+    private fun liaisonVoulue() = Stockage.adresse(applicationContext) != null && permis(applicationContext)
+
+    /**
+     * La liaison permanente, comme des écouteurs : établie dès que Silky est à portée,
+     * refaite toute seule s'il s'éloigne (5 s, puis de plus en plus espacé, 1 min au plus).
+     * Elle sert à tout : notifications, musique, commandes de Silky, synchro (heure, météo).
+     */
     private fun demarrerLien() {
         if (tacheLien?.isActive == true) return
         tacheLien = portee.launch {
-            while (isActive && musiqueActive()) {
-                val l = LienBle(applicationContext)
-                try {
-                    gatt.withLock { l.connecter(Stockage.adresse(applicationContext)!!) }
-                    lien = l
-                    lienMusique = true
-                    Log.d(TAG, "lien musique etabli")
-                    envoyerEtat(force = true)
-                    envoyerPochette(force = true)
-                    while (isActive && l.connecte && musiqueActive()) {
-                        val o = l.prochain(1_000) ?: continue
-                        Log.d(TAG, "recu $o")
-                        if (o.optString("t") == "cmd") principal.post { executer(o.optString("c")) }
+            boucleActive = true
+            var pause = 5_000L
+            try {
+                while (isActive) {
+                    if (!liaisonVoulue()) { attendreSecousse(30_000); continue }
+                    val l = LienBle(applicationContext)
+                    try {
+                        tentative = true
+                        gatt.withLock {
+                            l.connecter(Stockage.adresse(applicationContext)!!)
+                            l.envoyer(Protocole.heure())               // À chaque retour : l'heure exacte
+                        }
+                        lien = l
+                        lienActif = l
+                        tentative = false
+                        pause = 5_000L
+                        Log.d(TAG, "liaison etablie")
+                        envoyerEtat(force = true)
+                        envoyerPochette(force = true)
+                        portee.launch { envoyerNotifs(applicationContext) }   // Celles reçues hors de portée
+                        while (isActive && l.connecte && liaisonVoulue()) {
+                            l.reposSiInactif()
+                            if (gatt.isLocked) { delay(150); continue }      // Un envoi en cours lit lui-même
+                            val o = gatt.withLock { l.prochain(500) } ?: continue
+                            Log.d(TAG, "recu $o")
+                            if (o.optString("t") == "cmd") principal.post { executer(o.optString("c")) }
+                        }
+                    } catch (e: Exception) {
+                        Log.w(TAG, "liaison", e)
+                    } finally {
+                        tentative = false
+                        lien = null
+                        lienActif = null
+                        gatt.withLock {
+                            runCatching { l.desabonner() }
+                            l.fermer()
+                        }
                     }
-                } catch (e: Exception) {
-                    Log.w(TAG, "lien musique", e)
-                } finally {
-                    lien = null
-                    lienMusique = false
-                    gatt.withLock {
-                        if (l.connecte) runCatching { l.envoyer(Protocole.musique(null)) }
-                        runCatching { l.desabonner() }
-                        l.fermer()
-                    }
+                    attendreSecousse(pause)
+                    pause = minOf(pause * 2, 60_000L)
                 }
-                if (musiqueActive()) delay(20_000)              // SilkyOS loin ou éteint : on réessaie
+            } finally {
+                boucleActive = false
             }
         }
+    }
+
+    /** Attend ms, ou moins si quelqu'un a besoin de la liaison (synchro demandée…). */
+    private suspend fun attendreSecousse(ms: Long) {
+        withTimeoutOrNull(ms) { secousse.receive() }
     }
 
     private fun executer(commande: String) {
@@ -329,8 +355,31 @@ class EcouteNotifs : NotificationListenerService() {
     }
 
     companion object {
-        /** Une connexion longue est en place (Synchro ne doit pas se désabonner). */
-        @Volatile var lienMusique = false
+        /** La liaison permanente tourne (Synchro ne doit pas se désabonner, ni se connecter à côté). */
+        @Volatile var boucleActive = false
+        @Volatile var lienActif: LienBle? = null
+        @Volatile private var tentative = false     // Connexion (ou association) en cours
+        /** Une seule suite d'opérations Bluetooth à la fois, synchro comprise. */
+        val gatt = Mutex()
+        private val secousse = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.CONFLATED)
+
+        /** Réveille la liaison permanente (Silky vient d'être choisi…) sans attendre la fin de sa pause. */
+        fun reveiller() { secousse.trySend(Unit) }
+
+        /** La liaison permanente, une fois établie (association comprise : 2 min max) ;
+         *  null si elle ne tourne pas, ou si sa tentative échoue (Silky loin ou éteint). */
+        suspend fun attendreLien(): LienBle? {
+            if (!boucleActive) return null
+            reveiller()
+            return withTimeoutOrNull(120_000) {
+                var attente = 0
+                while (lienActif?.connecte != true) {
+                    if (!tentative && attente > 3_000) return@withTimeoutOrNull null
+                    delay(200); attente += 200
+                }
+                lienActif
+            }
+        }
         private const val TAG = "SilkyMusique"
 
         fun accesAccorde(ctx: Context) =

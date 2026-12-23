@@ -2,6 +2,8 @@ package com.silkyos.compagnon
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
+import kotlinx.coroutines.delay
+import android.os.SystemClock
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
@@ -38,6 +40,8 @@ class LienBle(private val ctx: Context) {
     private var gatt: BluetoothGatt? = null
     private var rx: BluetoothGattCharacteristic? = null
     private var tailleMorceau = 20
+    @Volatile private var rapide = true                // Priorité de connexion haute (débit) ou économe
+    @Volatile private var dernierEnvoi = 0L
 
     /** Liaison toujours en place (pour la connexion longue de la musique) */
     @Volatile var connecte = false
@@ -103,9 +107,16 @@ class LienBle(private val ctx: Context) {
             if (essai >= 2) throw IOException("SilkyOS introuvable (éteint ou trop loin ?)")
         }
         val g = gatt!!
+        val appareil = g.device
 
-        g.requestMtu(247)                                   // Gros paquets : moins de découpage
-        tailleMorceau = attendre<Evt.Mtu>(5_000, "MTU").mtu - 3
+        // Silky ne garde que les téléphones associés : un inconnu est déconnecté tout de suite
+        try {
+            g.requestMtu(247)                               // Gros paquets : moins de découpage
+            tailleMorceau = attendre<Evt.Mtu>(5_000, "MTU").mtu - 3
+        } catch (e: IOException) {
+            if (appareil.bondState != BluetoothDevice.BOND_NONE) throw e
+            throw IOException("Silky refuse la connexion : réessaie dans quelques secondes et accepte sur Silky")
+        }
 
         g.discoverServices()
         attendre<Evt.Services>(10_000, "services")
@@ -120,21 +131,51 @@ class LienBle(private val ctx: Context) {
         val cccd = tx.getDescriptor(Protocole.CCCD) ?: throw IOException("Firmware SilkyOS trop ancien")
         g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
         attendre<Evt.Abonnement>(5_000, "abonnement")
+
+        // Première fois : on accepte sur Silky, puis Android demande le code qu'il affiche. On attend.
+        val limite = SystemClock.elapsedRealtime() + 90_000
+        while (appareil.bondState != BluetoothDevice.BOND_BONDED) {
+            if (!connecte) throw IOException("Association refusée sur Silky, ou code faux")
+            if (SystemClock.elapsedRealtime() > limite) throw IOException("Code non saisi à temps")
+            delay(300)
+        }
     }
 
     /** Envoie une ligne de JSON, découpée à la taille des paquets, chaque morceau confirmé. */
     suspend fun envoyer(json: String) {
         val g = gatt ?: throw IOException("Pas connecté")
         val c = rx ?: throw IOException("Pas connecté")
+        dernierEnvoi = SystemClock.elapsedRealtime()
+        if (!rapide) {                                     // Un transfert : on accélère le lien
+            rapide = true
+            runCatching { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) }
+        }
         val octets = (json + "\n").encodeToByteArray()
         var i = 0
         while (i < octets.size) {
             val morceau = octets.copyOfRange(i, minOf(i + tailleMorceau, octets.size))
-            val r = g.writeCharacteristic(c, morceau, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
-            if (r != BluetoothStatusCodes.SUCCESS) throw IOException("Envoi refusé ($r)")
-            val e = attendre<Evt.Ecriture>(5_000, "envoi")
-            if (e.statut != BluetoothGatt.GATT_SUCCESS) throw IOException("Envoi échoué (${e.statut})")
+            // Liaison pas encore chiffrée (juste après la connexion) : on laisse le temps et on réessaie
+            var essai = 0
+            while (true) {
+                val r = g.writeCharacteristic(c, morceau, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+                if (r != BluetoothStatusCodes.SUCCESS) throw IOException("Envoi refusé ($r)")
+                val e = attendre<Evt.Ecriture>(5_000, "envoi")
+                if (e.statut == BluetoothGatt.GATT_SUCCESS) break
+                val chiffrement = e.statut == BluetoothGatt.GATT_INSUFFICIENT_AUTHENTICATION ||
+                    e.statut == BluetoothGatt.GATT_INSUFFICIENT_ENCRYPTION || e.statut == 137
+                if (!chiffrement || ++essai > 4) throw IOException("Envoi échoué (${e.statut})")
+                delay(800)
+            }
             i += morceau.size
+        }
+    }
+
+    /** Plus rien n'est passé depuis 3 s : lien économe (connexion espacée), pour la batterie. */
+    fun reposSiInactif() {
+        val g = gatt ?: return
+        if (rapide && SystemClock.elapsedRealtime() - dernierEnvoi > 3_000) {
+            rapide = false
+            runCatching { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_LOW_POWER) }
         }
     }
 

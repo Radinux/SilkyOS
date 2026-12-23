@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include "../Bluetooth.h"
 #include "../Langue.h"
 #include <lvgl.h>
 #include "../Display.h"
@@ -297,6 +298,111 @@ static void majQuestion() {
   }
 }
 
+// ================= Association Bluetooth : un téléphone demande à s'associer =================
+// Même principe que la question de mise à jour : Accepter / Refuser à la molette, puis le code
+// à taper sur le téléphone, puis le résultat (2 s).
+static lv_obj_t *voileAsso = nullptr, *texteAsso, *codeAsso, *btnAsso[2];
+static uint8_t   choixAsso = 0, phaseAsso = 0;    // 0 : question, 1 : code, 2 : résultat
+static uint32_t  finResultat = 0;
+static bool      captureAvantAsso = false;
+
+static void dessinerChoixAsso() {
+  for (uint8_t i = 0; i < 2; i++) {
+    bool actif = i == choixAsso;
+    uint32_t c = i == 0 ? COUL_ACCENT : COUL_TEXTE_2;
+    lv_obj_set_style_bg_color(btnAsso[i], actif ? lv_color_hex(c) : lv_color_hex(COUL_CARTE), 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(btnAsso[i], 0),
+                                actif ? lv_color_hex(COUL_FOND) : lv_color_hex(COUL_TEXTE), 0);
+  }
+}
+
+static void fermerAsso() {
+  lv_obj_delete(voileAsso);
+  voileAsso = nullptr;
+  lvglCaptureEncodeur(captureAvantAsso);
+}
+
+static void ouvrirAsso() {
+  veilleReveiller();
+  captureAvantAsso = lvglCaptureActive();
+  lvglCaptureEncodeur(true);
+  choixAsso = 0;
+  phaseAsso = 0;
+  const Gabarit &g = uiGabarit();
+
+  voileAsso = uiCreerVoile();
+  lv_obj_t *titre = creerTexteAlerte(voileAsso, g.grande, COUL_ACCENT);
+  lv_label_set_text(titre, LV_SYMBOL_BLUETOOTH);
+  texteAsso = creerTexteAlerte(voileAsso, g.texte, COUL_TEXTE);
+  lv_label_set_text(texteAsso, T("Un téléphone veut s'associer à Silky", "A phone wants to pair with Silky"));
+  codeAsso = creerTexteAlerte(voileAsso, g.chiffresAnneau, COUL_TEXTE);
+  lv_obj_set_hidden(codeAsso, true);
+
+  const char *noms[2] = { T("Accepter", "Accept"), T("Refuser", "Decline") };
+  for (uint8_t i = 0; i < 2; i++) {
+    lv_obj_t *b = lv_obj_create(voileAsso);       // Pas un bouton : il n'entre pas dans le groupe
+    lv_obj_remove_style_all(b);
+    lv_obj_set_size(b, lv_pct(60), LV_SIZE_CONTENT);
+    lv_obj_set_style_radius(b, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    lv_obj_set_style_pad_ver(b, uiPx(8), 0);
+    lv_obj_t *l = creerTexte(b, g.texte, COUL_TEXTE);
+    lv_label_set_text(l, noms[i]);
+    lv_obj_center(l);
+    btnAsso[i] = b;
+  }
+  dessinerChoixAsso();
+}
+
+static void resultatAsso(bool ok) {
+  phaseAsso = 2;
+  finResultat = millis() + 2000;
+  lv_obj_set_style_text_font(codeAsso, uiGabarit().grande, 0);
+  lv_obj_set_style_text_color(codeAsso, lv_color_hex(ok ? COUL_VERT : COUL_ROUGE), 0);
+  lv_label_set_text(codeAsso, ok ? LV_SYMBOL_OK : LV_SYMBOL_CLOSE);
+  lv_obj_set_hidden(codeAsso, false);
+  lv_label_set_text(texteAsso, ok ? T("Téléphone associé", "Phone paired")
+                                  : T("Association refusée", "Pairing failed"));
+}
+
+static void majAsso() {
+  if (!voileAsso) {
+    if (btDemandeAssociation() && !voileAlerte && !voileQuestion) ouvrirAsso();
+    return;
+  }
+  if (phaseAsso == 0) {
+    if (!btDemandeAssociation()) { fermerAsso(); return; }   // Le téléphone a abandonné
+    int32_t r = lvglPopRotation();
+    if (r != 0) { choixAsso = r > 0 ? 1 : 0; dessinerChoixAsso(); }
+    if (!lvglPopClic()) return;
+    btRepondreAssociation(choixAsso == 0);
+    if (choixAsso != 0) { fermerAsso(); return; }
+    phaseAsso = 1;
+    for (lv_obj_t *b : btnAsso) lv_obj_set_hidden(b, true);
+    lv_label_set_text(texteAsso, T("En attente du téléphone...", "Waiting for the phone..."));
+    return;
+  }
+  if (phaseAsso == 1) {
+    lvglPopRotation();
+    lvglPopClic();
+    int8_t res = btAssociationResultat();
+    int32_t code = btCodeAssociation();
+    if (res != 0)                         resultatAsso(res > 0);
+    else if (btAssociationRestant() == 0) resultatAsso(false);
+    else if (code >= 0 && lv_obj_has_flag(codeAsso, LV_OBJ_FLAG_HIDDEN)) {
+      lv_label_set_text_fmt(codeAsso, "%03ld %03ld", (long)(code / 1000), (long)(code % 1000));
+      lv_obj_set_hidden(codeAsso, false);
+      lv_label_set_text(texteAsso, T("Tape ce code sur le téléphone", "Enter this code on the phone"));
+    }
+    return;
+  }
+  lvglPopRotation();
+  if (lvglPopClic() || (int32_t)(millis() - finResultat) >= 0) {
+    btAssociation(false);
+    fermerAsso();
+  }
+}
+
 // ================= Notifications du téléphone =================
 // Reçues par la tâche Bluetooth : recopiées sous verrou, rangées par la tâche de l'UI
 static portMUX_TYPE verrouNotif = portMUX_INITIALIZER_UNLOCKED;
@@ -326,9 +432,9 @@ static void majNotif() {
 
 // ================= API interne =================
 void superpositionsCreer() { creerEcranMaj(); }
-void superpositionsMaj()   { majEcranMaj(); majQuestion(); majNotif(); }
+void superpositionsMaj()   { majEcranMaj(); majQuestion(); majAsso(); majNotif(); }
 
 bool superpositionBloque() {
   uint8_t ota = netOtaEtat();
-  return voileAlerte || voileQuestion || ota == OTA_EN_COURS || ota == OTA_REUSSI;
+  return voileAlerte || voileQuestion || voileAsso || ota == OTA_EN_COURS || ota == OTA_REUSSI;
 }

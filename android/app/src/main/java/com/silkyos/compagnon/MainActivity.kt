@@ -186,6 +186,7 @@ private fun Ecran() {
                     recherche = false
                     Stockage.associer(ctx, adr)
                     adresse = adr
+                    EcouteNotifs.reveiller()          // La liaison permanente s'y connecte
                 },
             )
 

@@ -17,6 +17,8 @@ void wifiPageExit();
 void infosCreate(lv_obj_t *contenu);
 void infosExit();
 void majPageCreate(lv_obj_t *contenu);
+void btPageCreate(lv_obj_t *contenu);
+void btPageExit();
 void majPageExit();
 
 static lv_obj_t *sliderLumi, *ddTheme, *ddRotation, *ddMenu, *labelReset;
@@ -173,6 +175,7 @@ static const Categorie categories[] = {
   { "Affichage",   "Display",  LV_SYMBOL_IMAGE,     0xFF9F0A, pageAffichage, nullptr      },
   { "Veille",      "Sleep",    LV_SYMBOL_EYE_CLOSE, 0x5E5CE6, pageVeille,    nullptr      },
   { "Connexion",   "Network",  LV_SYMBOL_WIFI,      0x0A84FF, pageConnexion, wifiPageExit },
+  { "Bluetooth",   "Bluetooth", LV_SYMBOL_BLUETOOTH, 0x3478F6, btPageCreate,  btPageExit   },
   { "Molette",     "Wheel",    LV_SYMBOL_REFRESH,   0xFF375F, pageMolette,   nullptr      },
   { "Langue",      "Language", LV_SYMBOL_KEYBOARD,  0x30D158, pageLangue,    nullptr      },
   { "Mise à jour", "Update",   LV_SYMBOL_DOWNLOAD,  0x64D2FF, majPageCreate, majPageExit  },
@@ -200,7 +203,7 @@ static const char *resume(uint8_t i) {
   static const char *wifi[] = { "OFF", "AP", "Box" };
   switch (i) {
     case 2: return reglages.modeWifi < 3 ? wifi[reglages.modeWifi] : "";
-    case 4: return langueAnglais() ? "EN" : "FR";
+    case 5: return langueAnglais() ? "EN" : "FR";
     default: return "";
   }
 }
