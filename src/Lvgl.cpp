@@ -365,16 +365,24 @@ void lvglPerf() {
   cumRendu = cumAttente = cumEnvoi = nbImages = cumLignes = 0;
 }
 
-void lvglEnvoyerCapture() {
-  int32_t w = lv_display_get_horizontal_resolution(disp);
-  int32_t h = lv_display_get_vertical_resolution(disp);
-  imageCapture = (uint16_t *)heap_caps_malloc(w * h * 2, MALLOC_CAP_SPIRAM);
-  if (!imageCapture) { Serial.println("CAPTURE impossible (memoire)"); return; }
-
+// L'écran tel que LVGL le dessine (RGB565, en PSRAM, à libérer) ; nullptr sans mémoire.
+// À appeler depuis la boucle LVGL.
+uint16_t *lvglCapturer(int32_t *w, int32_t *h) {
+  *w = lv_display_get_horizontal_resolution(disp);
+  *h = lv_display_get_vertical_resolution(disp);
+  imageCapture = (uint16_t *)heap_caps_malloc(*w * *h * 2, MALLOC_CAP_SPIRAM);
+  if (!imageCapture) return nullptr;
   lv_obj_invalidate(lv_screen_active());
   lv_refr_now(disp);
   uint16_t *image = imageCapture;
   imageCapture = nullptr;
+  return image;
+}
+
+void lvglEnvoyerCapture() {
+  int32_t w, h;
+  uint16_t *image = lvglCapturer(&w, &h);
+  if (!image) { Serial.println("CAPTURE impossible (memoire)"); return; }
 
   Serial.printf("CAPTURE %ld %ld\n", (long)w, (long)h);
   static const char HEX_[] = "0123456789abcdef";

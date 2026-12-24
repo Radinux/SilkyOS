@@ -54,6 +54,7 @@ void loop() {
   batteryTick();        // Mesure batterie (5 fois par seconde)
   rollbackTick();       // Valide un nouveau firmware après 30 s sans problème
   diagSerie();          // Outil de développement : captures et encodeur simulé par USB
+  btCaptureMaj();       // Capture d'écran demandée par l'app Compagnon
 
   // En veille, la boucle tourne 10 fois moins vite
   delay(uiEnVeille() ? 50 : 5);

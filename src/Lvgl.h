@@ -28,6 +28,7 @@ bool    lvglPopClic();        // Vrai une fois après un clic court
 // Outil de diagnostic (port série) : entrées simulées et capture d'écran
 void    lvglSimuler(int32_t crans, bool clic, bool retour, bool menu);
 void    lvglEnvoyerCapture();
+uint16_t *lvglCapturer(int32_t *w, int32_t *h);   // Image de l'écran (PSRAM, à libérer)
 void    lvglPerf();             // Diag : temps moyens par image depuis le dernier appel
 
 #endif

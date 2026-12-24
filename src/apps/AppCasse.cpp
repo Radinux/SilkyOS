@@ -7,6 +7,8 @@
 #include "../Widgets.h"
 #include "../Lvgl.h"
 #include "../Theme.h"
+#include "../KitJeu.h"
+#include "../Icones.h"
 
 // =====================================================================
 //  Casse-briques : la molette déplace la raquette, un clic lance la balle
@@ -14,14 +16,17 @@
 // =====================================================================
 static const int      LIGNES     = 5;
 static const int      MAX_COLS   = 10;
-static const uint32_t COULEURS[LIGNES] = { 0xFF453A, 0xFF9F0A, 0xFFD60A, 0x30D158, 0x64D2FF };
+static const uint32_t COULEURS[LIGNES] = { 0xFF375F, 0xFF9F0A, 0xFFD60A, 0x30D158, 0x64D2FF };
+static const uint32_t COUL_JEU = 0xFF9F0A;
+static const int      MAX_VIES = 3;
 
 enum { PRET, JEU, PAUSE, PERDU };
 static uint8_t  etat = PRET;
 static uint16_t score, record;
 static uint8_t  vies, niveau, restantes;
 
-static lv_obj_t   *plateau, *raquette, *balle, *labelScore, *labelVies, *labelMessage;
+static lv_obj_t   *plateau, *raquette, *balle, *labelScore, *labelRecord, *boiteMessage;
+static lv_obj_t   *coeurs[MAX_VIES];
 static lv_obj_t   *briques[LIGNES * MAX_COLS];
 static lv_timer_t *timerJeu = nullptr;
 
@@ -53,14 +58,14 @@ uint16_t casseRecord() {
 
 // ---------- Affichage ----------
 static void majScore() {
-  lv_label_set_text_fmt(labelScore, "Score %u", score);
-  lv_label_set_text_fmt(labelVies, T("Vies %u", "Lives %u"), vies);
+  lv_label_set_text_fmt(labelScore, "%u", score);
+  lv_label_set_text_fmt(labelRecord, "%u", record);
+  for (int i = 0; i < MAX_VIES; i++)      // Les vies : des pastilles, éteintes quand on les perd
+    lv_obj_set_style_bg_opa(coeurs[i], i < vies ? LV_OPA_COVER : LV_OPA_20, 0);
 }
 
 static void message(const char *texte) {
-  if (!texte) { lv_obj_set_hidden(labelMessage, true); return; }
-  lv_label_set_text(labelMessage, texte);
-  lv_obj_set_hidden(labelMessage, false);
+  kitMessageTexte(boiteMessage, texte);
 }
 
 static void placerRaquette() { lv_obj_set_x(raquette, (int)(px - pw / 2)); }
@@ -173,6 +178,7 @@ static void avancer() {
         if (score > record) {
           record = score;
           sauverRecord();
+          majScore();
           message(T("Nouveau record !\nClic pour rejouer", "New record!\nClick to replay"));
         } else {
           char t[48];
@@ -220,7 +226,7 @@ static void boucle(lv_timer_t *) {
     switch (etat) {
       case PERDU: nouvellePartie(); etat = PRET; message(T("Clic pour lancer", "Click to launch")); break;
       case PRET:  lancer(); etat = JEU; message(nullptr); break;
-      case JEU:   etat = PAUSE; message("Pause"); break;
+      case JEU:   etat = PAUSE; message(T("Pause\nClic pour reprendre", "Pause\nClick to resume")); break;
       case PAUSE: etat = JEU; message(nullptr); break;
     }
   }
@@ -235,82 +241,57 @@ static void boucle(lv_timer_t *) {
 void casseCreate(lv_obj_t *contenu) {
   chargerRecord();
 
-  // Score et vies au-dessus du plateau
-  lv_obj_t *haut = lv_obj_create(contenu);
-  lv_obj_remove_style_all(haut);
-  lv_obj_set_size(haut, lv_pct(100), LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(haut, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(haut, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  labelScore = lv_label_create(haut);
-  labelVies  = lv_label_create(haut);
-  lv_obj_t *labels[] = { labelScore, labelVies };
-  for (lv_obj_t *l : labels) {
-    lv_obj_set_style_text_font(l, uiGabarit().mini, 0);
-    lv_obj_set_style_text_color(l, lv_color_hex(COUL_TEXTE_2), 0);
-  }
+  // Score et record au-dessus du plateau
+  lv_obj_t *haut = kitBarre(contenu, COUL_JEU, ICO_BRIQUES, &labelScore, &labelRecord);
 
-  // Plateau : tout l'espace restant
-  lv_obj_update_layout(contenu);
+  // Plateau : tout l'espace restant, nuit violette (les briques vives ressortent)
   W = lv_obj_get_content_width(contenu);
-  H = lv_obj_get_content_height(contenu) - lv_obj_get_height(haut) - uiPx(8);
+  H = kitHauteurPlateau(contenu, haut);
+  plateau = kitPlateau(contenu, W, H, 0x24173A);
 
-  plateau = lv_obj_create(contenu);
-  lv_obj_remove_style_all(plateau);
-  lv_obj_set_size(plateau, W, H);
-  lv_obj_set_style_bg_color(plateau, lv_color_hex(COUL_CARTE), 0);
-  lv_obj_set_style_bg_opa(plateau, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(plateau, uiPx(6), 0);
-  lv_obj_set_style_clip_corner(plateau, true, 0);
-  lv_obj_remove_flag(plateau, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_remove_flag(plateau, LV_OBJ_FLAG_CLICKABLE);
+  // Les vies : des pastilles dans la bande libre au-dessus du mur
+  lv_obj_t *rangVies = lv_obj_create(plateau);
+  lv_obj_remove_style_all(rangVies);
+  lv_obj_set_size(rangVies, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(rangVies, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(rangVies, uiPx(4), 0);
+  lv_obj_set_clickable(rangVies, false);
+  lv_obj_set_scrollable(rangVies, false);
+  for (int i = 0; i < MAX_VIES; i++) coeurs[i] = kitForme(rangVies, uiPx(6), uiPx(6), 0xFF375F, LV_RADIUS_CIRCLE, 0);
+  lv_obj_align(rangVies, LV_ALIGN_TOP_MID, 0, uiPx(5));
 
   // Le mur
   cols    = W >= uiPx(240) ? MAX_COLS : 6;
-  ecart   = uiPx(2);
+  ecart   = uiPx(3);
   bw      = (W - ecart * (cols + 1)) / cols;
-  bh      = uiPx(7);
-  hautMur = uiPx(12) + LIGNES * (bh + ecart);   // Bas du mur
+  bh      = uiPx(9);
+  hautMur = uiPx(16) + LIGNES * (bh + ecart);   // Bas du mur
   for (int l = 0; l < LIGNES; l++) {
     for (int c = 0; c < MAX_COLS; c++) {
-      lv_obj_t *b = lv_obj_create(plateau);
-      lv_obj_remove_style_all(b);
-      lv_obj_set_size(b, bw, bh);
+      lv_obj_t *b = kitForme(plateau, bw, bh, COULEURS[l], uiPx(3), uiPx(2));
       lv_obj_set_pos(b, ecart + c * (bw + ecart), hautMur - (LIGNES - l) * (bh + ecart));
-      lv_obj_set_style_bg_color(b, lv_color_hex(COULEURS[l]), 0);
-      lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-      lv_obj_set_style_radius(b, uiPx(2), 0);
       lv_obj_set_hidden(b, c >= cols);
       briques[l * MAX_COLS + c] = b;
     }
   }
 
   // La raquette et la balle
-  pw = W >= uiPx(240) ? uiPx(50) : uiPx(36);
-  ph = uiPx(5);
-  py = H - uiPx(10);
-  raquette = lv_obj_create(plateau);
-  lv_obj_remove_style_all(raquette);
-  lv_obj_set_size(raquette, pw, ph);
+  pw = W >= uiPx(240) ? uiPx(50) : uiPx(38);
+  ph = uiPx(8);
+  py = H - uiPx(14);
+  raquette = kitForme(plateau, pw, ph, 0xF2F2F7, LV_RADIUS_CIRCLE, uiPx(3));
+  lv_obj_set_style_border_color(raquette, lv_color_hex(COUL_JEU), 0);
   lv_obj_set_y(raquette, py);
-  lv_obj_set_style_bg_color(raquette, lv_color_hex(COUL_ACCENT), 0);
-  lv_obj_set_style_bg_opa(raquette, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(raquette, LV_RADIUS_CIRCLE, 0);
 
-  d = uiPx(6);
-  balle = lv_obj_create(plateau);
-  lv_obj_remove_style_all(balle);
-  lv_obj_set_size(balle, d, d);
-  lv_obj_set_style_bg_color(balle, lv_color_hex(COUL_TEXTE), 0);
-  lv_obj_set_style_bg_opa(balle, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(balle, LV_RADIUS_CIRCLE, 0);
+  d = uiPx(8);
+  balle = kitForme(plateau, d, d, 0xFFFFFF, LV_RADIUS_CIRCLE, 0);
 
-  labelMessage = lv_label_create(plateau);
-  styleMessageJeu(labelMessage, 0xFF9F0A);
-  lv_obj_align(labelMessage, LV_ALIGN_CENTER, 0, uiPx(16));
+  boiteMessage = kitMessage(plateau, COUL_JEU);
+  lv_obj_align(boiteMessage, LV_ALIGN_CENTER, 0, uiPx(24));
 
   nouvellePartie();
   etat = PRET;
-  message(T("Molette : raquette\nClic pour lancer", "Wheel: paddle\nClick to launch"));
+  message(T("Briques\nMolette : raquette\nClic pour lancer", "Bricks\nWheel: paddle\nClick to launch"));
 
   lvglCaptureEncodeur(true);
   timerJeu = lv_timer_create(boucle, 20, nullptr);

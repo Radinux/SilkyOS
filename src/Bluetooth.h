@@ -8,6 +8,7 @@ void btInit();          // Démarre le Bluetooth et le rend visible
 void btTache();         // Appelée en boucle par sa propre tâche : traite les messages reçus
 bool btConnecte();      // L'app Compagnon est-elle connectée (et à l'écoute) ?
 void btDemanderSynchro();   // Demande au téléphone l'heure et la météo, tout de suite
+void btCaptureMaj();        // Boucle LVGL : prend la capture demandée par le téléphone
 bool meteoPerimee();        // Une ville sans données ou de plus de 30 min
 
 // Association sécurisée : seuls les téléphones associés se connectent. Pour en associer un

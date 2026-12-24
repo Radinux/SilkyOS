@@ -164,7 +164,7 @@ private fun CarteVille(
                 DropdownMenu(
                     expanded = menu,
                     onDismissRequest = { menu = false },
-                    containerColor = Coul.surface,
+                    containerColor = Coul.surfaceHaute,
                 ) {
                     if (!principale) {
                         DropdownMenuItem(
@@ -241,7 +241,7 @@ private fun AjoutVille(dejaLa: Set<String>, fermer: () -> Unit, choisir: (Lieu) 
 
     AlertDialog(
         onDismissRequest = fermer,
-        containerColor = Coul.surface,
+        containerColor = Coul.surfaceHaute,
         title = { Text("Ajouter une ville", color = Coul.texte) },
         text = {
             Column {

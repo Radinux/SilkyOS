@@ -6,9 +6,11 @@
 #include "../Widgets.h"
 #include "../Lvgl.h"
 #include "../Theme.h"
+#include "../KitJeu.h"
+#include "../Icones.h"
 
 // =====================================================================
-//  Duel : deux raquettes face à face, toi contre Silky. Premier à 7.
+//  Duel : deux raquettes face à face, toi contre Silky. Premier à 5.
 //  Le terrain suit l'écran : vertical en portrait (toi en bas),
 //  horizontal en paysage (toi à droite). La molette déplace ta raquette,
 //  un clic engage ou met en pause. Le record : victoires d'affilée.
@@ -17,7 +19,11 @@
 //  L = toi), s = axe des raquettes (0..S). On ne passe en pixels écran
 //  qu'au moment de placer les objets.
 // =====================================================================
-static const uint8_t POINTS_GAGNANTS = 7;
+static const uint8_t POINTS_GAGNANTS = 5;
+static const uint32_t COUL_JEU   = 0xBF5AF2;
+static const uint32_t COUL_MOI   = 0x64D2FF;
+static const uint32_t COUL_SILKY = 0xFF453A;
+static const int      NB_TIRETS  = 9;
 
 enum { SERVICE, JEU, PAUSE, POINT, FIN };
 static uint8_t  etat = FIN;
@@ -26,8 +32,8 @@ static uint16_t serie, record;
 static uint16_t attente;                 // Pas avant l'engagement suivant (après un point)
 static bool     versMoi;                 // Sens du prochain engagement
 
-static lv_obj_t   *plateau, *raqMoi, *raqSilky, *balle, *ligne;
-static lv_obj_t   *labelMoi, *labelSilky, *labelMessage, *labelSerie;
+static lv_obj_t   *plateau, *raqMoi, *raqSilky, *balle;
+static lv_obj_t   *labelMoi, *labelSilky, *boiteMessage, *labelSerie, *labelRecord;
 static lv_timer_t *timerJeu = nullptr;
 
 static bool  vertical;                   // Terrain vertical (portrait)
@@ -80,13 +86,12 @@ static void dessiner() {
 static void majScores() {
   lv_label_set_text_fmt(labelMoi,   "%u", scoreMoi);
   lv_label_set_text_fmt(labelSilky, "%u", scoreSilky);
-  lv_label_set_text_fmt(labelSerie, T("Série %u   Record %u", "Streak %u   Best %u"), serie, record);
+  lv_label_set_text_fmt(labelSerie, "%u", serie);
+  lv_label_set_text_fmt(labelRecord, "%u", record);
 }
 
 static void message(const char *texte) {
-  if (!texte) { lv_obj_set_hidden(labelMessage, true); return; }
-  lv_label_set_text(labelMessage, texte);
-  lv_obj_set_hidden(labelMessage, false);
+  kitMessageTexte(boiteMessage, texte);
 }
 
 // ---------- Partie ----------
@@ -97,7 +102,7 @@ static void balleAuCentre() {
 }
 
 static void engager() {
-  vitesse = 2.0f * echelle;
+  vitesse = 2.6f * echelle;
   float angle = random(-30, 31) * (float)M_PI / 180.0f;
   vl = (versMoi ? 1 : -1) * vitesse * cosf(angle);
   vs = vitesse * sinf(angle);
@@ -204,7 +209,7 @@ static void boucle(lv_timer_t *) {
       case FIN:     nouvellePartie(); etat = SERVICE; message(T("Clic pour engager", "Click to serve")); break;
       case SERVICE: engager(); etat = JEU; message(nullptr); break;
       case JEU:
-      case POINT:   etat = PAUSE; message("Pause"); break;
+      case POINT:   etat = PAUSE; message(T("Pause\nClic pour reprendre", "Pause\nClick to resume")); break;
       case PAUSE:   etat = (vl == 0 && vs == 0) ? POINT : JEU; message(nullptr); break;
     }
   }
@@ -216,20 +221,11 @@ static void boucle(lv_timer_t *) {
 }
 
 // ---------- API du jeu (ouvert depuis l'app Jeux) ----------
-static lv_obj_t *creerBloc(uint32_t couleur, bool rond) {
-  lv_obj_t *o = lv_obj_create(plateau);
-  lv_obj_remove_style_all(o);
-  lv_obj_set_style_bg_color(o, lv_color_hex(couleur), 0);
-  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(o, rond ? LV_RADIUS_CIRCLE : uiPx(2), 0);
-  return o;
-}
-
-static lv_obj_t *creerScore(int decalage) {
+static lv_obj_t *creerScore(int decalage, uint32_t couleur) {
   lv_obj_t *l = lv_label_create(plateau);
-  lv_obj_set_style_text_font(l, uiGabarit().geante, 0);
-  lv_obj_set_style_text_color(l, lv_color_hex(COUL_TEXTE), 0);
-  lv_obj_set_style_text_opa(l, LV_OPA_20, 0);
+  lv_obj_set_style_text_font(l, uiGabarit().chiffresMoyens, 0);
+  lv_obj_set_style_text_color(l, lv_color_hex(couleur), 0);
+  lv_obj_set_style_text_opa(l, LV_OPA_40, 0);
   if (vertical) lv_obj_align(l, LV_ALIGN_CENTER, 0, decalage);
   else          lv_obj_align(l, LV_ALIGN_CENTER, decalage, 0);
   return l;
@@ -239,50 +235,47 @@ void duelCreate(lv_obj_t *contenu) {
   chargerRecord();
   echelle = uiPx(100) / 100.0f;
 
-  labelSerie = lv_label_create(contenu);
-  lv_obj_set_style_text_font(labelSerie, uiGabarit().mini, 0);
-  lv_obj_set_style_text_color(labelSerie, lv_color_hex(COUL_TEXTE_2), 0);
-
-  lv_obj_update_layout(contenu);
+  lv_obj_t *haut = kitBarre(contenu, COUL_JEU, ICO_RAQUETTE, &labelSerie, &labelRecord);
   int W = lv_obj_get_content_width(contenu);
-  int H = lv_obj_get_content_height(contenu) - lv_obj_get_height(labelSerie) - uiPx(8);
+  int H = kitHauteurPlateau(contenu, haut);
   vertical = H >= W;
   L = vertical ? H : W;
   S = vertical ? W : H;
 
-  plateau = lv_obj_create(contenu);
-  lv_obj_remove_style_all(plateau);
-  lv_obj_set_size(plateau, W, H);
-  lv_obj_set_style_bg_color(plateau, lv_color_hex(COUL_CARTE), 0);
-  lv_obj_set_style_bg_opa(plateau, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(plateau, uiPx(6), 0);
-  lv_obj_set_style_clip_corner(plateau, true, 0);
-  lv_obj_set_scrollable(plateau, false);
-  lv_obj_set_clickable(plateau, false);
+  plateau = kitPlateau(contenu, W, H, 0x22143D);
 
-  // Les scores en grand et en filigrane, chacun dans sa moitié ; le filet au milieu
-  labelSilky = creerScore(-L / 4);
-  labelMoi   = creerScore(L / 4);
-  ligne = creerBloc(COUL_TEXTE_2, false);
-  lv_obj_set_style_bg_opa(ligne, LV_OPA_30, 0);
-  placer(ligne, L / 2.0f - 1, 0, 2, S);
+  // Chaque camp teinté de la couleur de son joueur, un filet en tirets au milieu
+  lv_obj_t *camp = kitForme(plateau, 0, 0, COUL_SILKY, 0, 0);
+  lv_obj_set_style_bg_opa(camp, LV_OPA_10, 0);
+  placer(camp, 0, 0, L / 2, S);
+  camp = kitForme(plateau, 0, 0, COUL_MOI, 0, 0);
+  lv_obj_set_style_bg_opa(camp, LV_OPA_10, 0);
+  placer(camp, L / 2.0f, 0, L - L / 2, S);
+  float pasTiret = S / (float)NB_TIRETS;
+  for (int i = 0; i < NB_TIRETS; i++) {
+    lv_obj_t *tiret = kitForme(plateau, 0, 0, 0xFFFFFF, uiPx(2), 0);
+    lv_obj_set_style_bg_opa(tiret, LV_OPA_30, 0);
+    placer(tiret, L / 2.0f - uiPx(2), i * pasTiret + pasTiret * 0.25f, uiPx(4), (int)(pasTiret * 0.5f));
+  }
 
-  t     = uiPx(5);
-  p     = (int)(S * 0.26f);
-  d     = uiPx(6);
+  // Les scores en grand, chacun dans sa moitié et à sa couleur
+  labelSilky = creerScore(-L / 4, COUL_SILKY);
+  labelMoi   = creerScore(L / 4, COUL_MOI);
+
+  t     = uiPx(8);
+  p     = (int)(S * 0.28f);
+  d     = uiPx(9);
   marge = uiPx(6);
-  raqSilky = creerBloc(0xFF453A, false);
-  raqMoi   = creerBloc(COUL_ACCENT, false);
-  balle    = creerBloc(COUL_TEXTE, true);
+  raqSilky = kitForme(plateau, t, p, COUL_SILKY, LV_RADIUS_CIRCLE, 0);
+  raqMoi   = kitForme(plateau, t, p, COUL_MOI, LV_RADIUS_CIRCLE, 0);
+  balle    = kitForme(plateau, d, d, 0xFFD60A, LV_RADIUS_CIRCLE, 0);
 
-  labelMessage = lv_label_create(plateau);
-  styleMessageJeu(labelMessage, 0xBF5AF2);
-  lv_obj_center(labelMessage);
+  boiteMessage = kitMessage(plateau, COUL_JEU);
 
   serie = 0;
   nouvellePartie();
   etat = FIN;
-  message(T("Toi contre Silky\nPremier à 7\nClic pour jouer", "You vs Silky\nFirst to 7\nClick to play"));
+  message(T("Toi contre Silky\nPremier à 5 points\nClic pour jouer", "You vs Silky\nFirst to 5 points\nClick to play"));
 
   lvglCaptureEncodeur(true);
   timerJeu = lv_timer_create(boucle, 20, nullptr);

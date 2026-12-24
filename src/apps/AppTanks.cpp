@@ -7,6 +7,8 @@
 #include "../Widgets.h"
 #include "../Lvgl.h"
 #include "../Theme.h"
+#include "../KitJeu.h"
+#include "../Icones.h"
 
 // =====================================================================
 //  Tanks : duel d'artillerie au tour par tour contre Silky.
@@ -36,7 +38,9 @@ static Tank tanks[2];
 static uint8_t tireur = 0;                    // 0 : nous, 1 : Silky
 
 static lv_obj_t   *plateau, *toile, *obus, *boum, *repere;
-static lv_obj_t   *labelScore, *labelRecord, *labelMessage, *labelVent, *labelAngle, *labelPuissance;
+static int         luneX, luneY, luneR;
+static uint16_t    couleurLune;
+static lv_obj_t   *labelScore, *labelRecord, *boiteMessage, *labelVent, *labelAngle, *labelPuissance;
 static lv_timer_t *timerJeu = nullptr;
 static uint16_t   *pixels = nullptr;          // Le décor (ciel + terrain), en PSRAM
 static int16_t    *sol = nullptr;             // Hauteur du terrain, colonne par colonne (y du dessus)
@@ -73,35 +77,46 @@ uint16_t tanksRecord() {
 
 // ---------- Affichage ----------
 static void majScore() {
-  lv_label_set_text_fmt(labelScore, T("Victoires %u", "Wins %u"), victoires);
-  lv_label_set_text_fmt(labelRecord, T("Record %u", "Best %u"), record);
+  lv_label_set_text_fmt(labelScore, "%u", victoires);
+  lv_label_set_text_fmt(labelRecord, "%u", record);
 }
 
 static void message(const char *texte) {
-  if (!texte) { lv_obj_set_hidden(labelMessage, true); return; }
-  lv_label_set_text(labelMessage, texte);
-  lv_obj_set_hidden(labelMessage, false);
+  kitMessageTexte(boiteMessage, texte);
 }
 
 static void majReglages() {
   Tank &t = tanks[0];
   lv_label_set_text_fmt(labelAngle, "Angle %d°", (int)lroundf(t.angle));
   lv_label_set_text_fmt(labelPuissance, T("Puissance %d", "Power %d"), t.puissance);
-  lv_obj_set_style_text_color(labelAngle, lv_color_hex(etat == ANGLE ? COUL_JEU : COUL_TEXTE), 0);
-  lv_obj_set_style_text_color(labelPuissance, lv_color_hex(etat == PUISSANCE ? COUL_JEU : COUL_TEXTE), 0);
+  // Le réglage en cours s'allume : pastille jaune, texte noir
+  lv_obj_t *l[2] = { labelAngle, labelPuissance };
+  for (int i = 0; i < 2; i++) {
+    bool actif = etat == (i ? PUISSANCE : ANGLE);
+    lv_obj_set_style_bg_color(l[i], actif ? lv_color_hex(COUL_JEU) : lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(l[i], actif ? LV_OPA_COVER : LV_OPA_40, 0);
+    lv_obj_set_style_text_color(l[i], actif ? lv_color_black() : lv_color_white(), 0);
+  }
   int v = (int)lroundf(vent * 10);
   if (v == 0)     lv_label_set_text(labelVent, T("Pas de vent", "No wind"));
   else if (v > 0) lv_label_set_text_fmt(labelVent, "%d " LV_SYMBOL_RIGHT, v);
   else            lv_label_set_text_fmt(labelVent, LV_SYMBOL_LEFT " %d", -v);
 }
 
-// Le décor : une colonne de pixels, ciel au-dessus du sol, herbe puis terre en dessous
+// Le décor : une colonne de pixels, ciel (et lune) au-dessus du sol, herbe puis terre en dessous
 static void dessinerColonnes(int x0, int x1) {
   if (x0 < 0) x0 = 0;
   if (x1 > W - 1) x1 = W - 1;
   for (int x = x0; x <= x1; x++) {
     int s = sol[x];
-    for (int y = 0; y < H; y++) pixels[y * W + x] = y < s ? couleurCiel[y] : couleurTerre[y - s];
+    int dx = x - luneX;
+    for (int y = 0; y < H; y++) {
+      uint16_t c;
+      if (y >= s) c = couleurTerre[y - s];
+      else if (dx * dx + (y - luneY) * (y - luneY) < luneR * luneR) c = couleurLune;
+      else c = couleurCiel[y];
+      pixels[y * W + x] = c;
+    }
   }
   lv_image_cache_drop(lv_canvas_get_draw_buf(toile));
   lv_obj_invalidate(toile);
@@ -241,6 +256,7 @@ static void exploser(float x, float y) {
   boumX = (int)x;
   boumY = (int)y;
   lv_obj_set_size(boum, 0, 0);
+  lv_obj_set_style_opa(boum, LV_OPA_COVER, 0);
   lv_obj_set_hidden(boum, false);
   etat = EXPLOSION;
   pasEtat = 0;
@@ -318,11 +334,11 @@ static void boucle(lv_timer_t *) {
 
     case VOL: {
       int res = pasObus(ox, oy, ovx, ovy);
-      lv_obj_set_pos(obus, (int)ox - uiPx(2), (int)oy - uiPx(2));
+      lv_obj_set_pos(obus, (int)ox - uiPx(3), (int)oy - uiPx(3));
       if (res == 0) break;
       lv_obj_set_hidden(obus, true);
       if (tireur == 0) {                      // Où est tombé notre obus : pour corriger le suivant
-        lv_obj_set_pos(repere, constrain((int)ox, 0, W - 1) - uiPx(3), uiPx(28));
+        lv_obj_set_pos(repere, constrain((int)ox, 0, W - 1) - uiPx(4), uiPx(54));
         lv_obj_set_hidden(repere, false);
       }
       if (res == 1) exploser(ox, oy);
@@ -344,51 +360,19 @@ static void boucle(lv_timer_t *) {
 }
 
 // ---------- Création ----------
-static lv_obj_t *rect(lv_obj_t *parent, int w, int h, uint32_t couleur, int rayonCoin) {
-  lv_obj_t *o = lv_obj_create(parent);
-  lv_obj_remove_style_all(o);
-  lv_obj_set_size(o, w, h);
-  lv_obj_set_style_bg_color(o, lv_color_hex(couleur), 0);
-  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-  lv_obj_set_style_radius(o, rayonCoin, 0);
-  lv_obj_set_clickable(o, false);
-  return o;
-}
-
-static lv_obj_t *texte(lv_obj_t *parent, uint32_t couleur) {
-  lv_obj_t *l = lv_label_create(parent);
-  lv_obj_set_style_text_font(l, uiGabarit().mini, 0);
-  lv_obj_set_style_text_color(l, lv_color_hex(couleur), 0);
-  return l;
-}
-
 void tanksCreate(lv_obj_t *contenu) {
   chargerRecord();
 
-  lv_obj_t *haut = lv_obj_create(contenu);
-  lv_obj_remove_style_all(haut);
-  lv_obj_set_size(haut, lv_pct(100), LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(haut, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(haut, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  labelScore  = texte(haut, COUL_TEXTE_2);
-  labelRecord = texte(haut, COUL_TEXTE_2);
-
-  lv_obj_update_layout(contenu);
+  lv_obj_t *haut = kitBarre(contenu, COUL_JEU, ICO_EXPLOSION, &labelScore, &labelRecord);
   W = lv_obj_get_content_width(contenu);
-  H = lv_obj_get_content_height(contenu) - lv_obj_get_height(haut) - uiPx(8);
-  tw = uiPx(14);
-  th = uiPx(6);
+  H = kitHauteurPlateau(contenu, haut);
+  tw = uiPx(16);
+  th = uiPx(8);
   rayon = uiPx(12);
   gravite = uiPx(1) * 0.12f;
   vMax = sqrtf(1.25f * W * gravite);          // Toute puissance : un peu plus que la largeur
 
-  plateau = lv_obj_create(contenu);
-  lv_obj_remove_style_all(plateau);
-  lv_obj_set_size(plateau, W, H);
-  lv_obj_set_style_radius(plateau, uiPx(6), 0);
-  lv_obj_set_style_clip_corner(plateau, true, 0);
-  lv_obj_set_scrollable(plateau, false);
-  lv_obj_set_clickable(plateau, false);
+  plateau = kitPlateau(contenu, W, H, 0x1B2550);
 
   // Le décor dans une toile : le terrain se creuse pixel par pixel. Tampons gardés d'une partie
   // à l'autre (la toile peut encore se dessiner juste après la sortie du jeu)
@@ -402,66 +386,78 @@ void tanksCreate(lv_obj_t *contenu) {
     tailleH = H;
   }
   if (!pixels || !sol || !couleurCiel || !couleurTerre) return;
-  for (int y = 0; y < H; y++) {               // Ciel de nuit, plus clair à l'horizon
-    couleurCiel[y] = lv_color_to_u16(lv_color_mix(lv_color_hex(0x24365A), lv_color_hex(0x0A1020), 255 * y / H));
-  }
-  for (int d = 0; d <= H; d++) {              // Herbe, puis terre de plus en plus sombre
-    lv_color_t c = d < uiPx(3) ? lv_color_hex(COUL_HERBE)
-                               : lv_color_mix(lv_color_hex(0x2E2218), lv_color_hex(0x6B5034), 255 * min(d, H / 2) / (H / 2));
-    couleurTerre[d] = lv_color_to_u16(c);
+
+  // Ciel de nuit en bandes franches, plus clair vers l'horizon, et une lune
+  static const uint32_t CIEL[] = { 0x1B2550, 0x223064, 0x2A3B78, 0x34488C };
+  for (int y = 0; y < H; y++) couleurCiel[y] = lv_color_to_u16(lv_color_hex(CIEL[min(3, y * 6 / H)]));
+  couleurLune = lv_color_to_u16(lv_color_hex(0xF5E6B8));
+  luneX = W * 3 / 4;
+  luneY = H / 5 + uiPx(10);
+  luneR = uiPx(11);
+
+  // Herbe vive et sa lèvre, puis la terre en strates de plus en plus sombres
+  static const uint32_t STRATES[] = { 0x9A6440, 0x845535, 0x6E462C, 0x5A3924 };
+  for (int d = 0; d <= H; d++) {
+    uint32_t c = d < uiPx(4) ? COUL_HERBE : d < uiPx(6) ? 0x4E9A45 : STRATES[min(3, (d - uiPx(6)) / uiPx(12))];
+    couleurTerre[d] = lv_color_to_u16(lv_color_hex(c));
   }
   toile = lv_canvas_create(plateau);
   lv_canvas_set_buffer(toile, pixels, W, H, LV_COLOR_FORMAT_RGB565);
   lv_obj_set_pos(toile, 0, 0);
 
-  // Les tanks : caisse arrondie, dôme et canon
+  // Les tanks : canon, dôme, caisse sur ses chenilles sombres
   uint32_t coul[2] = { COUL_JEU, COUL_CPU };
   for (int i = 0; i < 2; i++) {
     Tank &t = tanks[i];
     t.couleur = coul[i];
     t.canon = lv_line_create(plateau);
-    lv_obj_set_style_line_width(t.canon, uiPx(2), 0);
-    lv_obj_set_style_line_color(t.canon, lv_color_hex(coul[i]), 0);
+    lv_obj_set_style_line_width(t.canon, uiPx(3), 0);
+    lv_obj_set_style_line_color(t.canon, kitFonce(coul[i], 190), 0);
     lv_obj_set_style_line_rounded(t.canon, true, 0);
-    t.dome  = rect(plateau, uiPx(8), uiPx(8), coul[i], LV_RADIUS_CIRCLE);
-    t.corps = rect(plateau, tw, th, coul[i], uiPx(2));
+    t.dome  = kitForme(plateau, uiPx(10), uiPx(10), coul[i], LV_RADIUS_CIRCLE, 0);
+    t.corps = kitForme(plateau, tw, th, coul[i], uiPx(3), uiPx(3));
+    lv_obj_set_style_border_color(t.corps, lv_color_hex(0x2C2C2E), 0);
 
     t.barre = lv_bar_create(plateau);         // Points de vie, en haut de son côté
-    lv_obj_set_size(t.barre, W * 3 / 10, uiPx(4));
+    lv_obj_set_size(t.barre, W * 3 / 10, uiPx(6));
     lv_bar_set_range(t.barre, 0, 100);
-    lv_obj_set_style_bg_color(t.barre, lv_color_hex(0x000000), 0);
-    lv_obj_set_style_bg_opa(t.barre, LV_OPA_50, 0);
+    lv_obj_set_style_bg_color(t.barre, lv_color_black(), 0);
+    lv_obj_set_style_bg_opa(t.barre, LV_OPA_40, 0);
+    lv_obj_set_style_radius(t.barre, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_radius(t.barre, LV_RADIUS_CIRCLE, LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(t.barre, lv_color_hex(coul[i]), LV_PART_INDICATOR);
-    lv_obj_align(t.barre, i == 0 ? LV_ALIGN_TOP_LEFT : LV_ALIGN_TOP_RIGHT, i == 0 ? uiPx(5) : -uiPx(5), uiPx(5));
+    lv_obj_align(t.barre, i == 0 ? LV_ALIGN_TOP_LEFT : LV_ALIGN_TOP_RIGHT, i == 0 ? uiPx(8) : -uiPx(8), uiPx(8));
   }
-  labelVent = texte(plateau, COUL_TEXTE);
-  lv_obj_align(labelVent, LV_ALIGN_TOP_MID, 0, uiPx(1));
-  labelAngle = texte(plateau, COUL_TEXTE);
-  lv_obj_set_pos(labelAngle, uiPx(5), uiPx(12));
-  labelPuissance = texte(plateau, COUL_TEXTE);
-  lv_obj_set_pos(labelPuissance, uiPx(5), uiPx(12) + lv_font_get_line_height(uiGabarit().mini));
+  const lv_font_t *mini = uiGabarit().mini;
+  labelVent = kitEtiquette(plateau, mini);
+  lv_obj_align(labelVent, LV_ALIGN_TOP_MID, 0, uiPx(4));
+  int hl = lv_font_get_line_height(mini) + uiPx(4);
+  labelAngle = kitEtiquette(plateau, mini);
+  lv_obj_set_pos(labelAngle, uiPx(6), uiPx(18));
+  labelPuissance = kitEtiquette(plateau, mini);
+  lv_obj_set_pos(labelPuissance, uiPx(6), uiPx(18) + hl);
 
-  obus = rect(plateau, uiPx(4), uiPx(4), 0xFFFFFF, LV_RADIUS_CIRCLE);
+  obus = kitForme(plateau, uiPx(6), uiPx(6), 0xFFFFFF, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_hidden(obus, true);
-  boum = rect(plateau, rayon, rayon, 0xFF9F0A, LV_RADIUS_CIRCLE);
+  boum = kitForme(plateau, rayon, rayon, 0xFF9F0A, LV_RADIUS_CIRCLE, 0);  // Explosion : orange, cœur jaune
+  lv_obj_t *coeur = kitForme(boum, lv_pct(55), lv_pct(55), 0xFFD60A, LV_RADIUS_CIRCLE, 0);
+  lv_obj_center(coeur);
   lv_obj_set_hidden(boum, true);
-  repere = rect(plateau, uiPx(6), uiPx(6), COUL_JEU, LV_RADIUS_CIRCLE);   // Notre dernier impact
+  repere = kitForme(plateau, uiPx(8), uiPx(8), COUL_JEU, LV_RADIUS_CIRCLE, 0);   // Notre dernier impact
   lv_obj_set_style_bg_opa(repere, LV_OPA_TRANSP, 0);
   lv_obj_set_style_border_color(repere, lv_color_hex(COUL_JEU), 0);
-  lv_obj_set_style_border_width(repere, 1, 0);
+  lv_obj_set_style_border_width(repere, uiPx(2), 0);
   lv_obj_set_hidden(repere, true);
 
-  labelMessage = lv_label_create(plateau);
-  styleMessageJeu(labelMessage, COUL_JEU);
-  lv_obj_center(labelMessage);
+  boiteMessage = kitMessage(plateau, COUL_JEU);
 
   victoires = 0;
   majScore();
   nouvelleManche();
   etat = MESSAGE;                             // Le décor est là ; on attend le premier clic
   partieFinie = true;
-  message(T("Molette : angle\nClic, molette : puissance\nClic : feu !",
-            "Wheel: angle\nClick, wheel: power\nClick: fire!"));
+  message(T("Tanks\nMolette : angle\nClic, molette : puissance\nClic : feu !",
+            "Tanks\nWheel: angle\nClick, wheel: power\nClick: fire!"));
 
   lvglCaptureEncodeur(true);
   timerJeu = lv_timer_create(boucle, 20, nullptr);

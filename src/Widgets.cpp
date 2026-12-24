@@ -424,19 +424,3 @@ void creerColonnes(lv_obj_t *contenu, lv_obj_t **gauche, lv_obj_t **droite) {
   *gauche = creerColonne(contenu, 11);         // 11 / 20 ≈ 55 %
   *droite = creerColonne(contenu, 9);          //  9 / 20 ≈ 45 %
 }
-void styleMessageJeu(lv_obj_t *l, uint32_t couleur) {
-  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
-  lv_obj_set_style_text_font(l, uiGabarit().texte, 0);
-  lv_obj_set_style_text_color(l, lv_color_hex(COUL_TEXTE), 0);
-  lv_obj_set_style_text_line_space(l, uiPx(4), 0);
-  lv_obj_set_style_bg_color(l, lv_color_mix(lv_color_hex(couleur), lv_color_black(), 40), 0);
-  lv_obj_set_style_bg_opa(l, LV_OPA_90, 0);
-  lv_obj_set_style_border_color(l, lv_color_hex(couleur), 0);
-  lv_obj_set_style_border_width(l, uiPx(2), 0);
-  lv_obj_set_style_pad_hor(l, uiPx(6), 0);
-  lv_obj_set_style_pad_ver(l, uiPx(12), 0);
-  lv_obj_set_style_radius(l, uiPx(22), 0);
-  lv_obj_set_width(l, lv_pct(94));                  // Largeur fixe : passe à la ligne sans déborder
-  lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
-  lv_obj_set_height(l, LV_SIZE_CONTENT);
-}

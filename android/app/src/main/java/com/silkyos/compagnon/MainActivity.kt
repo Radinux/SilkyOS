@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -44,7 +45,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -96,13 +97,27 @@ class MainActivity : ComponentActivity() {
             }, 3_000)
         }
         Gardien.demarrer(this)              // L'app reste active, même fermée
+        // Material You calculé ici à partir du fond d'écran (certains Android, dont MagicOS,
+        // ne donnent aux apps que la palette bleue par défaut), en noir OLED
+        val graine = (getSystemService(WALLPAPER_SERVICE) as android.app.WallpaperManager)
+            .getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb()
+        val couleurs = (if (graine != null)
+            com.materialkolor.dynamicColorScheme(
+                seedColor = Color(graine), isDark = true, isAmoled = true,
+                style = com.materialkolor.PaletteStyle.Vibrant,
+            )
+        else dynamicDarkColorScheme(this)).let {
+            it.copy(
+                background = Color.Black, surface = Color.Black,
+                surfaceContainerLowest = Color.Black,
+                surfaceContainerLow = it.surfaceContainerLowest,
+                surfaceContainer = it.surfaceContainerLow,
+                surfaceContainerHigh = it.surfaceContainer,
+            )
+        }
+        Coul.appliquer(couleurs)
         setContent {
-            MaterialTheme(
-                colorScheme = darkColorScheme(
-                    primary = Coul.accent, onPrimary = Color.White,
-                    background = Coul.boitier, surface = Coul.surface, onSurface = Coul.texte,
-                ),
-            ) { Ecran() }
+            MaterialTheme(colorScheme = couleurs) { Ecran() }
         }
     }
 }
@@ -212,6 +227,9 @@ private fun Ecran() {
                     occupe = etape != null,
                     commande = { synchroniser(it) },
                 )
+
+                Spacer(Modifier.height(32.dp))
+                EcranSilky(occupe = etape != null)
 
                 Spacer(Modifier.height(32.dp))
                 Reglages(
@@ -331,11 +349,11 @@ private fun Association(
 private fun BoutonSynchro(etape: String?, synchroniser: () -> Unit) {
     GrosBouton(onClick = synchroniser, actif = etape == null) {
         if (etape != null) {
-            CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(18.dp), color = Coul.surAccent, strokeWidth = 2.dp)
             Spacer(Modifier.width(12.dp))
-            Text(etape, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Color.White)
+            Text(etape, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Coul.surAccent)
         } else {
-            Icone(Ico.SYNC, 20.sp, Color.White)
+            Icone(Ico.SYNC, 20.sp, Coul.surAccent)
             Spacer(Modifier.width(10.dp))
             Text("Synchroniser", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
@@ -379,9 +397,9 @@ private fun Reglages(auto: Boolean, adresse: String, changerAuto: (Boolean) -> U
                 checked = auto,
                 onCheckedChange = changerAuto,
                 colors = SwitchDefaults.colors(
-                    checkedTrackColor = Coul.accent, checkedThumbColor = Color.White,
-                    uncheckedTrackColor = Coul.boitier, uncheckedThumbColor = Coul.texte2,
-                    uncheckedBorderColor = Coul.trait,
+                    checkedTrackColor = Coul.accent, checkedThumbColor = Coul.surAccent,
+                    uncheckedTrackColor = Coul.surfaceHaute, uncheckedThumbColor = Coul.texte2,
+                    uncheckedBorderColor = Coul.texte2,
                 ),
             )
         }
@@ -404,7 +422,7 @@ private fun Reglages(auto: Boolean, adresse: String, changerAuto: (Boolean) -> U
     if (confirmer) {
         AlertDialog(
             onDismissRequest = { confirmer = false },
-            containerColor = Coul.surface,
+            containerColor = Coul.surfaceHaute,
             title = { Text("Oublier ce SilkyOS ?", color = Coul.texte) },
             text = {
                 Text(
@@ -504,9 +522,9 @@ private fun Notifications() {
             checked = acces && actif,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedTrackColor = Coul.accent, checkedThumbColor = Color.White,
-                uncheckedTrackColor = Coul.boitier, uncheckedThumbColor = Coul.texte2,
-                uncheckedBorderColor = Coul.trait,
+                checkedTrackColor = Coul.accent, checkedThumbColor = Coul.surAccent,
+                uncheckedTrackColor = Coul.surfaceHaute, uncheckedThumbColor = Coul.texte2,
+                uncheckedBorderColor = Coul.texte2,
             ),
         )
     }
@@ -516,7 +534,7 @@ private fun Notifications() {
 
 @Composable
 internal fun Titre(texte: String, modifier: Modifier = Modifier) {
-    Text(texte, modifier = modifier, color = Coul.texte, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+    Text(texte, modifier = modifier, color = Coul.texte, fontSize = 22.sp, fontWeight = FontWeight.Normal)
 }
 
 @Composable
@@ -529,7 +547,7 @@ internal fun Groupe(contenu: @Composable ColumnScope.() -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(Coul.surface)
             .animateContentSize(),
         content = contenu,
@@ -547,10 +565,10 @@ private fun GrosBouton(onClick: () -> Unit, actif: Boolean = true, contenu: @Com
         onClick = onClick,
         enabled = actif,
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        shape = RoundedCornerShape(18.dp),
+        shape = CircleShape,                                     // Bouton Material : une pilule
         colors = ButtonDefaults.buttonColors(
-            containerColor = Coul.accent, contentColor = Color.White,
-            disabledContainerColor = Coul.accent.copy(alpha = 0.55f), disabledContentColor = Color.White,
+            containerColor = Coul.accent, contentColor = Coul.surAccent,
+            disabledContainerColor = Coul.accent.copy(alpha = 0.55f), disabledContentColor = Coul.surAccent,
         ),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) { contenu() }

@@ -1,5 +1,6 @@
 package com.silkyos.compagnon
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -11,17 +12,27 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 
 // ---------------------------------------------------------------- Couleurs
-// L'app a la couleur d'un boîtier en aluminium anodisé ; l'écran de SilkyOS, lui, reste noir.
+// Material You sur noir OLED : fond noir pur, surfaces et accent tirés du fond d'écran
+// (appliquer(), au démarrage). Les valeurs ci-dessous servent si le thème n'est pas encore là.
 object Coul {
-    val boitier  = Color(0xFF0F1B2A)   // Fond de l'app
-    val surface  = Color(0xFF172638)   // Groupes de réglages, liste des villes
-    val trait    = Color(0xFF23374E)   // Séparateurs
-    val cadre    = Color(0xFF1F3147)   // Le cadre autour de l'écran
-    val texte    = Color(0xFFEAF1FA)
-    val texte2   = Color(0xFF8DA2BA)
-    val accent   = Color(0xFF0A84FF)   // L'accent de SilkyOS
+    var boitier  = Color(0xFF000000)   // Fond de l'app : noir pur (pixels éteints sur OLED)
+    var surface  = Color(0xFF1B1B1F)   // Groupes de réglages, liste des villes
+    var surfaceHaute = Color(0xFF26262B) // Dialogues, champs
+    var trait    = Color(0xFF2E2E34)   // Séparateurs
+    var cadre    = Color(0xFF1B1B1F)   // Le cadre autour de l'écran
+    var texte    = Color(0xFFE6E1E6)
+    var texte2   = Color(0xFFC9C4CF)
+    var accent   = Color(0xFF0A84FF)
+    var surAccent = Color.White        // Texte posé sur l'accent
     val vert     = Color(0xFF30D158)
-    val rouge    = Color(0xFFFF6961)
+    var rouge    = Color(0xFFFF6961)
+
+    fun appliquer(cs: ColorScheme) {
+        boitier = cs.background; surface = cs.surfaceContainer; surfaceHaute = cs.surfaceContainerHigh
+        trait = cs.outlineVariant; cadre = cs.surfaceContainerLow
+        texte = cs.onSurface; texte2 = cs.onSurfaceVariant
+        accent = cs.primary; surAccent = cs.onPrimary; rouge = cs.error
+    }
 
     // Sur l'écran de SilkyOS : exactement ses couleurs (Theme.cpp, page web)
     val ecran       = Color(0xFF000000)

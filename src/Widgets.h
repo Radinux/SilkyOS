@@ -68,8 +68,4 @@ void rendreConsultable(lv_obj_t *obj);
 // Portrait : gauche et droite valent simplement le contenu, rien ne change.
 void creerColonnes(lv_obj_t *contenu, lv_obj_t **gauche, lv_obj_t **droite);
 
-// Message par-dessus un plateau de jeu ("Clic pour jouer", "Perdu !") : pilule sombre
-// cerclée de la couleur du jeu, texte centré
-void styleMessageJeu(lv_obj_t *label, uint32_t couleur);
-
 #endif

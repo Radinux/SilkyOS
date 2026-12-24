@@ -13,6 +13,7 @@
 #include "Musique.h"
 #include "Network.h"
 #include "PsramAlloc.h"
+#include "Lvgl.h"
 
 // =====================================================================================
 //  Protocole SilkyOS <-> app Compagnon
@@ -34,6 +35,7 @@
 //     "app":"..","titre":"..","artiste":".."}  Musique du téléphone (present 0 : plus rien)
 //    {"t":"pochette","n":3,"i":0,"d":"<base64>"}  Pochette (JPEG 88 px) en n morceaux ; n 0 : aucune
 //    {"t":"icone","app":"..","n":3,"i":0,"d":".."} Icône d'une app (32 px, RGB565 brut), avant sa notif
+//    {"t":"capture"}                          Demande une capture de l'écran (réponse "ecran")
 //  Après une modification des villes, SilkyOS renvoie "info" (la liste à jour).
 //
 //  SilkyOS -> téléphone (notifications sur TX) :
@@ -42,6 +44,8 @@
 //    {"t":"cmd","c":"lecture"}                Télécommande : lecture, suivant, precedent, vol+, vol-
 //    {"t":"cmd","c":"synchro"}                Demande une synchro (heure, météo) : bouton Actualiser,
 //                                             ou météo de plus de 30 min sans WiFi
+//    {"t":"ecran","w":170,"h":320,"n":71,"i":0,"d":"<base64>"}
+//                                             Capture de l'écran (RGB565 petit-boutiste) en n morceaux
 // =====================================================================================
 
 static const char *UUID_SERVICE = "C376A333-7D4F-4A0B-B71C-5C2C3BE779AD";
@@ -60,6 +64,9 @@ static volatile bool     abonne      = false;              // Le téléphone éc
 static volatile uint16_t mtu         = 23;                 // Taille max d'un paquet (négociée)
 static volatile uint32_t derniereInfo = 0;
 static volatile bool     synchroDemandee = false;
+static volatile bool     captureDemandee = false;      // Le téléphone veut l'écran
+static uint16_t *volatile captureImage = nullptr;      // Prise par la boucle LVGL, envoyée par btTache
+static int32_t           captureW = 0, captureH = 0;
 static const uint32_t    METEO_PERIMEE  = 30UL * 60 * 1000;   // Au-delà, on demande au téléphone
 static const uint32_t    ECART_DEMANDES = 15UL * 60 * 1000;   // Pas plus souvent, sans réponse
 
@@ -281,9 +288,10 @@ static void envoyer(const String &json) {
   for (int i = 0; i < n; i += morceau) {
     int taille = (n - i < morceau) ? n - i : morceau;
 
-    // Si la pile Bluetooth est saturée, on réessaie un peu : un paquet perdu casse tout le message
+    // Si la pile Bluetooth est saturée, on attend qu'elle se vide (2 s max) : un paquet perdu
+    // casse tout le message (une capture d'écran en remplit vite les tampons)
     bool ok = false;
-    for (int essai = 0; essai < 10 && !ok; essai++) {
+    for (int essai = 0; essai < 200 && !ok && connecte; essai++) {
       ok = caracTx->notify((const uint8_t *)ligne.c_str() + i, taille);
       if (!ok) delay(10);
     }
@@ -570,6 +578,7 @@ static void traiterLigne(char *ligne) {
   else if (strcmp(type, "pochette") == 0) traiterPochette(doc);
   else if (strcmp(type, "icone")   == 0) traiterIcone(doc);
   else if (strcmp(type, "notif")   == 0) uiNotifier(doc["app"] | "", doc["titre"] | "", doc["texte"] | "");
+  else if (strcmp(type, "capture") == 0) captureDemandee = true;
   else Serial.printf("[BT] Message \"%s\" inconnu\n", type);
 }
 
@@ -659,6 +668,8 @@ void btOublierTout() {
   if (serveurBle) for (uint16_t h : serveurBle->getPeerDevices()) serveurBle->disconnect(h);
 }
 
+static void envoyerCapture();
+
 void btTache() {
   if (!fileLignes) return;
 
@@ -702,6 +713,8 @@ void btTache() {
     hid->setBatteryLevel(batteryPercent(), hidPret);
   }
 
+  if (captureImage) envoyerCapture();
+
   // Connexion longue : on donne régulièrement des nouvelles (batterie, villes)
   if (connecte && abonne && millis() - derniereInfo > PERIODE_INFO) envoyerInfo();
 
@@ -722,6 +735,38 @@ void btTache() {
 }
 
 void btDemanderSynchro() { synchroDemandee = true; }
+
+// Boucle LVGL : la capture ne peut se faire que là (elle redessine l'écran)
+void btCaptureMaj() {
+  if (!captureDemandee || captureImage) return;
+  captureDemandee = false;
+  int32_t w, h;
+  uint16_t *image = lvglCapturer(&w, &h);
+  if (!image) return;
+  captureW = w;
+  captureH = h;
+  captureImage = image;
+}
+
+// Tâche Bluetooth : l'image part en morceaux de base64, une ligne de JSON chacun
+static void envoyerCapture() {
+  uint16_t *image = captureImage;
+  const size_t MORCEAU = 1536;                         // Octets bruts par ligne (2048 en base64)
+  size_t total = (size_t)captureW * captureH * 2, n = (total + MORCEAU - 1) / MORCEAU;
+  static char b64[2100];
+  const uint8_t *octets = (const uint8_t *)image;
+  for (size_t i = 0; i < n && connecte && abonne; i++) {
+    size_t taille = min(MORCEAU, total - i * MORCEAU), ecrit = 0;
+    mbedtls_base64_encode((unsigned char *)b64, sizeof(b64), &ecrit, octets + i * MORCEAU, taille);
+    b64[ecrit] = 0;
+    char tete[80];
+    snprintf(tete, sizeof(tete), "{\"t\":\"ecran\",\"w\":%ld,\"h\":%ld,\"n\":%u,\"i\":%u,\"d\":\"",
+             (long)captureW, (long)captureH, (unsigned)n, (unsigned)i);
+    envoyer(String(tete) + b64 + "\"}");
+  }
+  captureImage = nullptr;
+  heap_caps_free(image);
+}
 
 // Une ville sans données, ou mise à jour il y a plus de 30 min (sans ville : la position du
 // téléphone, qu'il envoie comme une ville)

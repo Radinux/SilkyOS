@@ -22,8 +22,8 @@ android {
         applicationId = "com.silkyos.compagnon"
         minSdk = 33          // Android 13 : API Bluetooth modernes (écritures GATT sans état partagé)
         targetSdk = 36
-        versionCode = 18     // Suit le build de SilkyOS
-        versionName = "0.18"
+        versionCode = 19     // Suit le build de SilkyOS
+        versionName = "0.19"
     }
 
     signingConfigs {
@@ -54,4 +54,5 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.work:work-runtime-ktx:2.12.0")
+    implementation("com.materialkolor:material-kolor:5.0.1")   // Palette Material You calculée ici
 }

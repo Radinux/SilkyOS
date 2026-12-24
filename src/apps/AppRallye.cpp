@@ -7,6 +7,8 @@
 #include "../Widgets.h"
 #include "../Lvgl.h"
 #include "../Theme.h"
+#include "../KitJeu.h"
+#include "../Icones.h"
 
 // =====================================================================
 //  Rallye : course en perspective au crépuscule, la molette est le volant.
@@ -25,7 +27,7 @@ static const float Z0      = 3.0f;            // Distance (m) vue par la ligne d
 static const float SEG     = 5.0f;            // Longueur d'une bande (bordures, herbe)
 static const float DEMI_ROUTE = 1.0f;         // Unité latérale : la demi-largeur de route
 static const float MI_VOITURE = 0.31f;        // Demi-largeur d'une voiture
-static const float ECART_ARCHES = 1500;
+static const float ECART_ARCHES = 1200;
 
 enum { JEU, PAUSE, PERDU };
 static uint8_t  etat = PERDU;
@@ -34,7 +36,7 @@ static uint16_t score, record;                // En mètres
 struct Rival { float dist, file, vitesse; uint32_t couleur; bool actif; };
 static Rival rivaux[NB_RIVAUX];
 
-static lv_obj_t   *plateau, *toile, *voiture, *labelScore, *labelRecord, *labelMessage, *labelTemps, *labelBonus, *labelVitesse;
+static lv_obj_t   *plateau, *toile, *voiture, *labelScore, *labelRecord, *boiteMessage, *labelTemps, *labelBonus, *labelVitesse;
 static lv_timer_t *timerJeu = nullptr;
 static uint16_t   *pixels = nullptr, *panorama = nullptr;   // Toile, et ciel + montagnes (3 largeurs) en PSRAM
 static int         tailleW = 0, tailleH = 0;
@@ -96,6 +98,30 @@ static void rectangle(float x, float y, float w, float h, uint16_t c) {
 
 static inline uint16_t rgb(uint32_t c) { return lv_color_to_u16(lv_color_hex(c)); }
 
+static const uint32_t BRUME = 0xBFE4F2;             // La brume prend la couleur du bas du ciel
+static uint16_t melange(uint32_t a, uint32_t b, float t) {   // t = 0 : a, t = 1 : b
+  return lv_color_to_u16(lv_color_mix(lv_color_hex(b), lv_color_hex(a), (uint8_t)(255 * fminf(fmaxf(t, 0), 1))));
+}
+
+
+static void disque(float cx, float cy, float r, uint16_t c) {
+  int y0 = max(0, (int)(cy - r)), y1 = min(H - 1, (int)(cy + r));
+  for (int y = y0; y <= y1; y++) {
+    float dy = y + 0.5f - cy, dx = sqrtf(fmaxf(0, r * r - dy * dy));
+    remplir(pixels + y * W, (int)lroundf(cx - dx), (int)lroundf(cx + dx), c);
+  }
+}
+
+// Sapin : un triangle en deux tons (la moitié droite à l'ombre)
+static void sapin(float cx, float bas, float largeur, float haut, uint16_t clair, uint16_t sombre) {
+  int y0 = max(0, (int)(bas - haut)), y1 = min(H, (int)bas);
+  for (int y = y0; y < y1; y++) {
+    float demi = largeur / 2 * (y - (bas - haut)) / haut;
+    remplir(pixels + y * W, (int)lroundf(cx - demi), (int)lroundf(cx), clair);
+    remplir(pixels + y * W, (int)lroundf(cx), (int)lroundf(cx + demi), sombre);
+  }
+}
+
 // Ligne d'écran et échelle d'un objet à la distance z devant nous
 static bool projeter(float z, float &y, float &k) {
   if (z < 0.5f) return false;
@@ -112,6 +138,7 @@ static void dessinerRival(float x, float y, float k, uint32_t couleur) {
   rectangle(x - w / 2, y - 0.1f * k, 0.12f * k, 0.1f * k, rgb(0x0A0A0A));                // Roues
   rectangle(x + w / 2 - 0.12f * k, y - 0.1f * k, 0.12f * k, 0.1f * k, rgb(0x0A0A0A));
   rectangle(x - w / 2, y - garde - hc, w, hc, rgb(couleur));                             // Caisse
+  rectangle(x - w / 2, y - garde - fmaxf(1, 0.05f * k), w, fmaxf(1, 0.05f * k), kitFonce16(couleur, 140));   // Bas de caisse
   rectangle(x - 0.22f * k, y - garde - hc - 0.14f * k, 0.44f * k, 0.14f * k, rgb(couleur)); // Toit
   rectangle(x - 0.18f * k, y - garde - hc - 0.11f * k, 0.36f * k, 0.09f * k, rgb(0x15161C)); // Lunette
   rectangle(x - w / 2 + 0.03f * k, y - garde - hc + 0.04f * k, 0.12f * k, 0.05f * k, rgb(0xFF2D2D)); // Feux
@@ -130,6 +157,25 @@ static void dessinerArche(float cx, float y, float k) {
       rectangle(cx - demi + i * pas, y - haut + r * bande / 2, pas, bande / 2,
                 ((i + r) & 1) ? rgb(0x1C1C1E) : rgb(0xFFFFFF));
     }
+  }
+}
+
+// Le bord de route : un arbre tous les ECART_ARBRES mètres, côté et espèce tirés de son numéro
+static const float ECART_ARBRES = 18;
+static uint32_t hacher(uint32_t n) { n ^= n >> 16; n *= 0x7FEB352D; n ^= n >> 15; n *= 0x846CA68B; return n ^ (n >> 16); }
+static float  brumeObjet(float z) { return 0.75f * powf(fminf(1.0f, z / 420.0f), 0.8f); }
+
+static void dessinerArbre(uint32_t n, float x, float y, float k, float z) {
+  float f = brumeObjet(z);
+  uint16_t tronc = melange(0x7A4A2A, BRUME, f);
+  if (hacher(n) & 4) {                                   // Sapin
+    rectangle(x - 0.05f * k, y - 0.25f * k, 0.1f * k, 0.25f * k, tronc);
+    sapin(x, y - 0.18f * k, 0.9f * k, 1.5f * k, melange(0x2FA35A, BRUME, f), melange(0x1E7A42, BRUME, f));
+  } else {                                               // Arbre rond, un reflet en haut à gauche
+    rectangle(x - 0.06f * k, y - 0.5f * k, 0.12f * k, 0.5f * k, tronc);
+    float r = 0.5f * k;
+    disque(x, y - 0.5f * k - r * 0.8f, r, melange(0x4CC764, BRUME, f));
+    disque(x - r * 0.3f, y - 0.5f * k - r * 1.1f, r * 0.45f, melange(0x7EDD8A, BRUME, f));
   }
 }
 
@@ -168,9 +214,16 @@ static void rendre() {
   }
 
   // Les objets, du plus loin au plus proche
-  struct Objet { float z, file; int quoi; };   // quoi : indice de rival, ou -1 pour l'arche
-  Objet objs[NB_RIVAUX + 1];
+  struct Objet { float z, file; int quoi; };   // quoi : indice de rival, -1 l'arche, sinon 100 + n° d'arbre
+  Objet objs[NB_RIVAUX + 1 + 24];
   int n = 0;
+  for (uint32_t a = (uint32_t)(d / ECART_ARBRES) + 1; n < 24; a++) {
+    float z = a * ECART_ARBRES - d;
+    if (z > 320) break;
+    uint32_t h = hacher(a);
+    float cote = (h & 1) ? 1 : -1;
+    objs[n++] = { z, cote * (DEMI_ROUTE + 0.7f + (h >> 8 & 255) / 255.0f * 1.6f), (int)(100 + a) };
+  }
   if (prochaineArche - d < 450) objs[n++] = { prochaineArche - d, 0, -1 };
   for (int r = 0; r < NB_RIVAUX; r++) if (rivaux[r].actif) objs[n++] = { rivaux[r].dist - d, rivaux[r].file, r };
   for (int i = 1; i < n; i++)
@@ -179,8 +232,9 @@ static void rendre() {
     float y, k, z = objs[i].z;
     if (!projeter(z, y, k)) continue;
     float cx = W / 2.0f + (trace(d + z, a) - base - z * p + objs[i].file - decal) * k;
-    if (objs[i].quoi < 0) dessinerArche(cx, y, k);
-    else                  dessinerRival(cx, y, k, rivaux[objs[i].quoi].couleur);
+    if (objs[i].quoi < 0)          dessinerArche(cx, y, k);
+    else if (objs[i].quoi >= 100)  { if (k > 4) dessinerArbre(objs[i].quoi - 100, cx, y, k, z); }
+    else                           dessinerRival(cx, y, k, rivaux[objs[i].quoi].couleur);
   }
 
   lv_image_cache_drop(lv_canvas_get_draw_buf(toile));
@@ -188,41 +242,43 @@ static void rendre() {
 }
 
 // ---------- Préparation (une fois par taille d'écran) ----------
-static uint16_t melange(uint32_t a, uint32_t b, float t) {   // t = 0 : a, t = 1 : b
-  return lv_color_to_u16(lv_color_mix(lv_color_hex(b), lv_color_hex(a), (uint8_t)(255 * fminf(fmaxf(t, 0), 1))));
-}
-
 static void preparer() {
-  const uint32_t HAUT = 0x120F33, MILIEU = 0x47296A, BAS = 0xE8695E, BRUME = 0x9A4D6C;
+  // Ciel de fin d'après-midi en bandes franches, du bleu profond au bleu pâle de l'horizon
+  static const uint32_t CIEL[] = { 0x2F6FD0, 0x3F86DE, 0x55A0E8, 0x72B8EE, 0x96CEF2, 0xBFE4F2 };
 
   // Par ligne de route : distance, échelle, couleurs embrumées
-  const uint32_t base[7] = { 0x1F5B3A, 0x194C30, 0xF2F2F7, 0xFF453A, 0x4A4A52, 0x42424A, 0xE5E5EA };
+  const uint32_t base[7] = { 0x5CC45E, 0x4DB052, 0xF2F2F7, 0xFF453A, 0x5A5B66, 0x52535E, 0xFFFFFF };
   for (int y = horizon; y < H; y++) {
     int i = y - horizon;
     float s = (float)(y - horizon + 1) / (H - horizon);
     zLigne[i] = Z0 / s;
     kLigne[i] = K * s;
-    float f = 0.92f * powf(fminf(1.0f, zLigne[i] / 420.0f), 0.8f);
+    float f = brumeObjet(zLigne[i]);
     for (int c = 0; c < 7; c++) palette[i][c] = melange(base[c], BRUME, f);
   }
 
-  // Panorama : dégradé du soir, soleil rayé, deux chaînes de montagnes
-  float sx = P * 0.5f, sy = horizon - H * 0.03f, R = W * 0.2f;
+  // Panorama : ciel en bandes, soleil, nuages plats, montagnes bleutées et collines vertes
+  float sx = P * 0.3f, sy = horizon * 0.35f, R = fminf(W, H) * 0.09f;
+  struct Nuage { float x, y, r; } nuages[6];
+  for (int i = 0; i < 6; i++) nuages[i] = { P * (i + 0.5f) / 6 + (i * 37 % 23) * P / 200.0f, horizon * (0.2f + 0.12f * (i % 3)), fminf(W, H) * (0.05f + 0.012f * (i % 2)) };
   for (int x = 0; x < P; x++) {
     float t = 2 * (float)M_PI * x / P;
-    float loin = H * (0.075f + 0.035f * sinf(2 * t + 0.7f) + 0.02f * sinf(5 * t + 2.1f) + 0.008f * sinf(13 * t));
-    float pres = H * (0.03f + 0.015f * sinf(3 * t + 4.0f) + 0.01f * sinf(7 * t + 1.3f) + 0.004f * sinf(19 * t));
+    float loin = H * (0.09f + 0.04f * sinf(2 * t + 0.7f) + 0.02f * sinf(5 * t + 2.1f) + 0.008f * sinf(13 * t));
+    float pres = H * (0.035f + 0.015f * sinf(3 * t + 4.0f) + 0.01f * sinf(7 * t + 1.3f));
     for (int y = 0; y < horizon; y++) {
       float u = (float)y / horizon;
-      uint16_t c = u < 0.55f ? melange(HAUT, MILIEU, u / 0.55f) : melange(MILIEU, BAS, (u - 0.55f) / 0.45f);
+      uint16_t c = rgb(CIEL[min(5, (int)(u * 6))]);
       float dx = x - sx, dy = y - sy;
-      if (dx * dx + dy * dy < R * R) {
-        float debut = sy - R * 0.15f, prof = (y - debut) / (R * 1.15f);
-        bool fente = y > debut && fmodf(y - debut, uiPx(5)) < 1 + 3 * prof;
-        if (!fente) c = melange(0xFFD56B, 0xFF5E7E, (y - (sy - R)) / (2 * R));
+      if (dx * dx + dy * dy < R * R) c = rgb(0xFFE066);
+      for (const Nuage &n : nuages) {                 // Un nuage : trois bulles, le dessous aplati
+        if (y > n.y + n.r * 0.35f) continue;
+        for (int b = -1; b <= 1; b++) {
+          float bx = x - (n.x + b * n.r * 1.1f), by = y - (n.y + (b ? n.r * 0.25f : 0)), r = n.r * (b ? 0.8f : 1.0f);
+          if (bx * bx + by * by < r * r) c = rgb(y > n.y ? 0xE3F1FA : 0xFFFFFF);
+        }
       }
-      if (y >= horizon - loin) c = melange(0x5B3474, BRUME, (y - (horizon - loin)) / loin * 0.7f);
-      if (y >= horizon - pres) c = rgb(0x2B1B42);
+      if (y >= horizon - loin) c = rgb(y >= horizon - loin * 0.45f ? 0x6F95C4 : 0x84A8D4);
+      if (y >= horizon - pres) c = rgb(0x3E9A5A);
       panorama[y * P + x] = c;
     }
   }
@@ -231,19 +287,18 @@ static void preparer() {
 // ---------- Affichage ----------
 static void majScore() {
   lv_label_set_text_fmt(labelScore, "%u m", score);
-  lv_label_set_text_fmt(labelRecord, T("Record %u m", "Best %u m"), record);
+  lv_label_set_text_fmt(labelRecord, "%u", record);
 }
 
 static void message(const char *texte) {
-  if (!texte) { lv_obj_set_hidden(labelMessage, true); return; }
-  lv_label_set_text(labelMessage, texte);
-  lv_obj_set_hidden(labelMessage, false);
+  kitMessageTexte(boiteMessage, texte);
 }
 
 static void majCompteurs() {
   int s = (int)ceilf(fmaxf(temps, 0));
   lv_label_set_text_fmt(labelTemps, "%d", s);
-  lv_obj_set_style_text_color(labelTemps, lv_color_hex(s <= 5 ? 0xFF453A : 0xFFFFFF), 0);
+  lv_obj_set_style_bg_color(labelTemps, s <= 5 ? lv_color_hex(0xFF453A) : lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(labelTemps, s <= 5 ? LV_OPA_COVER : LV_OPA_40, 0);
   lv_label_set_text_fmt(labelVitesse, "%d km/h", (int)(v * 3.6f));
 }
 
@@ -254,8 +309,8 @@ static void depart() {
   decal = cible = 0;
   ph1 = random(0, 628) / 100.0f;
   ph2 = random(0, 628) / 100.0f;
-  temps = 30;
-  prochaineArche = 1200;
+  temps = 45;
+  prochaineArche = 1000;
   prochainRival = 250;
   arches = 0;
   choc = bonus = 0;
@@ -301,7 +356,7 @@ static void avancer(float dt) {
 
   // Arche franchie : du temps en plus, de moins en moins
   if (d > prochaineArche) {
-    int plus = max(8, 15 - arches);
+    int plus = max(10, 20 - arches);
     arches++;
     temps += plus;
     prochaineArche += ECART_ARCHES;
@@ -316,7 +371,7 @@ static void avancer(float dt) {
     static const uint32_t couleurs[] = { 0x64D2FF, 0xFFD60A, 0xBF5AF2, 0x30D158, 0xF2F2F7 };
     for (Rival &r : rivaux) {
       if (r.actif) continue;
-      r = { d + 400, random(-60, 61) / 100.0f, 22.0f + random(0, 140) / 10.0f, couleurs[random(0, 5)], true };
+      r = { d + 250, random(-60, 61) / 100.0f, 22.0f + random(0, 140) / 10.0f, couleurs[random(0, 5)], true };
       break;
     }
     prochainRival = d + random(250, 500) * fmaxf(0.45f, 1.0f - d / 12000.0f);
@@ -326,7 +381,7 @@ static void avancer(float dt) {
     r.dist += r.vitesse * dt;
     float z = r.dist - d;
     if (z < -5 || z > 600) { r.actif = false; continue; }
-    if (choc <= 0 && z > 1.5f && z < 5.5f && fabsf(r.file - decal) < 2 * MI_VOITURE) {
+    if (choc <= 0 && z > 2.2f && z < 3.8f && fabsf(r.file - decal) < 1.7f * MI_VOITURE) {   // Au contact visible
       v *= 0.35f;                             // Le choc : on cale presque
       choc = 1.0f;
       r.dist += 4;
@@ -353,7 +408,7 @@ static void boucle(lv_timer_t *) {
   if (lvglPopClic()) {
     switch (etat) {
       case PERDU: depart(); majScore(); message(nullptr); etat = JEU; break;
-      case JEU:   etat = PAUSE; message("Pause"); break;
+      case JEU:   etat = PAUSE; message(T("Pause\nClic pour reprendre", "Pause\nClick to resume")); break;
       case PAUSE: etat = JEU; message(nullptr); break;
     }
   }
@@ -377,64 +432,56 @@ static lv_obj_t *rect(lv_obj_t *parent, int w, int h, uint32_t couleur, int rayo
   return o;
 }
 
-// Notre voiture, vue de derrière, en bas de l'écran
+// Notre voiture, vue de derrière : aplats arrondis, aileron, lunette avec reflet, feux
 static lv_obj_t *creerVoiture(lv_obj_t *parent) {
   float k = K * 0.95f;
-  int w = (int)(2 * MI_VOITURE * k), hc = (int)(0.22f * k), toit = (int)(0.16f * k), garde = (int)(0.06f * k);
-  int hTot = garde + hc + toit;
-  lv_obj_t *c = rect(parent, w + 4, hTot + 2, 0, 0);
+  int w = (int)(2 * MI_VOITURE * k), hc = (int)(0.24f * k), toit = (int)(0.17f * k), aileron = max(3, (int)(0.05f * k));
+  int hTot = aileron + toit + hc + uiPx(3);
+  lv_obj_t *c = rect(parent, w + uiPx(6), hTot, 0, 0);
   lv_obj_set_style_bg_opa(c, LV_OPA_TRANSP, 0);
 
-  lv_obj_t *ombre = rect(c, w + 4, uiPx(3), 0x000000, uiPx(2));
-  lv_obj_set_style_bg_opa(ombre, LV_OPA_50, 0);
+  lv_obj_t *ombre = rect(c, w + uiPx(6), uiPx(5), 0x000000, LV_RADIUS_CIRCLE);
+  lv_obj_set_style_bg_opa(ombre, LV_OPA_30, 0);
   lv_obj_align(ombre, LV_ALIGN_BOTTOM_MID, 0, 0);
-  int rw = (int)(0.13f * k), rh = (int)(0.12f * k);
-  lv_obj_align(rect(c, rw, rh, 0x0A0A0A, uiPx(1)), LV_ALIGN_BOTTOM_LEFT, 2, -1);
-  lv_obj_align(rect(c, rw, rh, 0x0A0A0A, uiPx(1)), LV_ALIGN_BOTTOM_RIGHT, -2, -1);
+  int rw = (int)(0.15f * k), rh = (int)(0.14f * k);
+  lv_obj_align(kitForme(c, rw, rh, 0x2C2C2E, uiPx(3), 0), LV_ALIGN_BOTTOM_LEFT, uiPx(3), -uiPx(1));
+  lv_obj_align(kitForme(c, rw, rh, 0x2C2C2E, uiPx(3), 0), LV_ALIGN_BOTTOM_RIGHT, -uiPx(3), -uiPx(1));
 
-  lv_obj_t *t = rect(c, (int)(0.46f * k), toit + uiPx(3), COUL_JEU, uiPx(4));
-  lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 0);
-  lv_obj_t *lunette = rect(t, (int)(0.36f * k), toit - uiPx(2), 0x15161C, uiPx(2));
-  lv_obj_align(lunette, LV_ALIGN_TOP_MID, 0, uiPx(2));
+  lv_obj_t *cabine = kitForme(c, (int)(0.5f * k), toit + uiPx(6), 0xD92B4D, uiPx(6), 0);
+  lv_obj_align(cabine, LV_ALIGN_TOP_MID, 0, aileron);
+  lv_obj_t *lunette = kitForme(cabine, (int)(0.4f * k), toit - uiPx(1), 0x24304A, uiPx(4), 0);
+  lv_obj_align(lunette, LV_ALIGN_TOP_MID, 0, uiPx(3));
+  lv_obj_t *reflet = kitForme(lunette, max(2, (int)(0.06f * k)), toit - uiPx(5), 0x5A6E96, uiPx(2), 0);
+  lv_obj_align(reflet, LV_ALIGN_LEFT_MID, uiPx(4), 0);
 
-  lv_obj_t *caisse = rect(c, w, hc, COUL_JEU, uiPx(3));
-  lv_obj_align(caisse, LV_ALIGN_TOP_MID, 0, toit);
-  lv_obj_t *plaque = rect(caisse, (int)(0.16f * k), max(2, (int)(0.06f * k)), 0xF2F2F7, 1);
+  lv_obj_t *caisse = kitForme(c, w, hc, COUL_JEU, uiPx(6), max(2, (int)(0.04f * k)));
+  lv_obj_align(caisse, LV_ALIGN_TOP_MID, 0, aileron + toit);
+  lv_obj_t *plaque = kitForme(caisse, (int)(0.18f * k), max(3, (int)(0.07f * k)), 0xFFD60A, uiPx(1), 0);
   lv_obj_align(plaque, LV_ALIGN_BOTTOM_MID, 0, -uiPx(2));
   for (int i = 0; i < 2; i++) {
-    lv_obj_t *feu = rect(caisse, (int)(0.14f * k), max(2, (int)(0.06f * k)), 0xFF2D2D, 1);
-    lv_obj_set_style_shadow_color(feu, lv_color_hex(0xFF2D2D), 0);
-    lv_obj_set_style_shadow_width(feu, uiPx(6), 0);
-    lv_obj_align(feu, i ? LV_ALIGN_TOP_RIGHT : LV_ALIGN_TOP_LEFT, i ? -uiPx(2) : uiPx(2), uiPx(3));
+    lv_obj_t *feu = kitForme(caisse, (int)(0.15f * k), max(3, (int)(0.07f * k)), 0xFFE5E5, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_border_width(feu, max(1, (int)(0.025f * k)), 0);
+    lv_obj_set_style_border_color(feu, lv_color_hex(0x8E0F25), 0);
+    lv_obj_align(feu, i ? LV_ALIGN_TOP_RIGHT : LV_ALIGN_TOP_LEFT, i ? -uiPx(3) : uiPx(3), uiPx(3));
   }
+
+  // L'aileron : une lame sombre sur deux pieds, au-dessus de la cabine
+  lv_obj_t *lame = kitForme(c, w - uiPx(4), aileron, 0x2C2C2E, uiPx(2), 0);
+  lv_obj_align(lame, LV_ALIGN_TOP_MID, 0, 0);
   return c;
 }
 
 void rallyeCreate(lv_obj_t *contenu) {
   chargerRecord();
 
-  lv_obj_t *haut = lv_obj_create(contenu);
-  lv_obj_remove_style_all(haut);
-  lv_obj_set_size(haut, lv_pct(100), LV_SIZE_CONTENT);
-  lv_obj_set_flex_flow(haut, LV_FLEX_FLOW_ROW);
-  lv_obj_set_flex_align(haut, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  labelScore  = lv_label_create(haut);
-  labelRecord = lv_label_create(haut);
-  lv_obj_t *labels[] = { labelScore, labelRecord };
-  for (lv_obj_t *l : labels) {
-    lv_obj_set_style_text_font(l, uiGabarit().mini, 0);
-    lv_obj_set_style_text_color(l, lv_color_hex(COUL_TEXTE_2), 0);
-  }
-
-  lv_obj_update_layout(contenu);
+  lv_obj_t *haut = kitBarre(contenu, COUL_JEU, ICO_VOITURE, &labelScore, &labelRecord);
   W = lv_obj_get_content_width(contenu);
-  H = min(MAX_H, (int)(lv_obj_get_content_height(contenu) - lv_obj_get_height(haut) - uiPx(8)));
+  H = min(MAX_H, (int)kitHauteurPlateau(contenu, haut));
   horizon = (int)(H * 0.4f);
-  K = W * 0.5f;
+  K = fminf(W * 0.5f, H * 0.8f);
   P = W * 3;
 
-  plateau = rect(contenu, W, H, 0x000000, uiPx(6));
-  lv_obj_set_style_clip_corner(plateau, true, 0);
+  plateau = kitPlateau(contenu, W, H, 0x000000);
 
   // Tampons gardés d'une partie à l'autre (la toile peut encore se dessiner après la sortie)
   if (W != tailleW || H != tailleH) {
@@ -455,23 +502,21 @@ void rallyeCreate(lv_obj_t *contenu) {
   voiture = creerVoiture(plateau);
   lv_obj_align(voiture, LV_ALIGN_BOTTOM_MID, 0, -uiPx(4));
 
-  // Le chrono en haut, le bonus dessous ; la vitesse en haut à gauche
-  labelTemps = lv_label_create(plateau);
-  lv_obj_set_style_text_font(labelTemps, uiGabarit().titre, 0);
-  lv_obj_align(labelTemps, LV_ALIGN_TOP_MID, 0, uiPx(4));
-  labelBonus = lv_label_create(plateau);
-  lv_obj_set_style_text_font(labelBonus, uiGabarit().texte, 0);
-  lv_obj_set_style_text_color(labelBonus, lv_color_hex(0x30D158), 0);
-  lv_obj_align(labelBonus, LV_ALIGN_TOP_MID, 0, uiPx(4) + lv_font_get_line_height(uiGabarit().titre));
+  // Le chrono en haut, le bonus dessous ; la vitesse en haut à gauche, en pastilles
+  const Gabarit &g = uiGabarit();
+  labelTemps = kitEtiquette(plateau, g.titre);
+  lv_obj_set_style_pad_hor(labelTemps, uiPx(12), 0);
+  lv_obj_align(labelTemps, LV_ALIGN_TOP_MID, 0, uiPx(6));
+  labelBonus = kitEtiquette(plateau, g.texte);
+  lv_obj_set_style_bg_color(labelBonus, lv_color_hex(0x30D158), 0);
+  lv_obj_set_style_bg_opa(labelBonus, LV_OPA_COVER, 0);
+  lv_obj_set_style_text_color(labelBonus, lv_color_black(), 0);
+  lv_obj_align(labelBonus, LV_ALIGN_TOP_MID, 0, uiPx(12) + lv_font_get_line_height(g.titre));
   lv_obj_set_hidden(labelBonus, true);
-  labelVitesse = lv_label_create(plateau);
-  lv_obj_set_style_text_font(labelVitesse, uiGabarit().mini, 0);
-  lv_obj_set_style_text_color(labelVitesse, lv_color_hex(0xFFFFFF), 0);
-  lv_obj_align(labelVitesse, LV_ALIGN_TOP_LEFT, uiPx(6), uiPx(6));
+  labelVitesse = kitEtiquette(plateau, g.mini);
+  lv_obj_align(labelVitesse, LV_ALIGN_BOTTOM_LEFT, uiPx(6), -uiPx(6));
 
-  labelMessage = lv_label_create(plateau);
-  styleMessageJeu(labelMessage, COUL_JEU);
-  lv_obj_center(labelMessage);
+  boiteMessage = kitMessage(plateau, COUL_JEU);
 
   // Première image, à l'arrêt ; on attend le clic
   depart();
@@ -479,7 +524,7 @@ void rallyeCreate(lv_obj_t *contenu) {
   majScore();
   majCompteurs();
   etat = PERDU;
-  message(T("Molette : volant\nClic pour partir", "Wheel: steer\nClick to start"));
+  message(T("Rallye\nMolette : volant\nClic pour partir", "Rally\nWheel: steer\nClick to start"));
 
   dernier = millis();
   lvglCaptureEncodeur(true);
