@@ -350,9 +350,11 @@ static void actualiserCb(lv_event_t *) {
   if (netIsConnected()) {
     meteoDemanderMaj();                           // La tâche réseau s'en chargera
     lv_label_set_text(labelEtat, T("Actualisation…", "Refreshing…"));
+  } else if (btConnecte()) {
+    btDemanderSynchro();                          // L'app Compagnon télécharge et envoie
+    lv_label_set_text(labelEtat, T("Demandé au téléphone…", "Asked the phone…"));
   } else {
-    // Sans WiFi, c'est l'app Compagnon qui apporte la météo (toutes les 30 min)
-    lv_label_set_text(labelEtat, T("Sans WiFi : synchro\npar le téléphone", "No WiFi: synced\nby the phone"));
+    lv_label_set_text(labelEtat, T("Ni WiFi ni téléphone :\npas d'actualisation", "No WiFi or phone:\ncan't refresh"));
   }
 }
 

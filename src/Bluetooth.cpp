@@ -11,6 +11,7 @@
 #include "Config.h"
 #include "Meteo.h"
 #include "Musique.h"
+#include "Network.h"
 #include "PsramAlloc.h"
 
 // =====================================================================================
@@ -39,6 +40,8 @@
 //    {"t":"info","fw":"0.3","build":3,"bat":87,"chg":0,
 //     "villes":[["Paris",48.85,2.35],...]}    Réponse à "bonjour", puis toutes les 5 min
 //    {"t":"cmd","c":"lecture"}                Télécommande : lecture, suivant, precedent, vol+, vol-
+//    {"t":"cmd","c":"synchro"}                Demande une synchro (heure, météo) : bouton Actualiser,
+//                                             ou météo de plus de 30 min sans WiFi
 // =====================================================================================
 
 static const char *UUID_SERVICE = "C376A333-7D4F-4A0B-B71C-5C2C3BE779AD";
@@ -56,6 +59,9 @@ static volatile bool     connecte    = false;
 static volatile bool     abonne      = false;              // Le téléphone écoute nos notifications
 static volatile uint16_t mtu         = 23;                 // Taille max d'un paquet (négociée)
 static volatile uint32_t derniereInfo = 0;
+static volatile bool     synchroDemandee = false;
+static const uint32_t    METEO_PERIMEE  = 30UL * 60 * 1000;   // Au-delà, on demande au téléphone
+static const uint32_t    ECART_DEMANDES = 15UL * 60 * 1000;   // Pas plus souvent, sans réponse
 
 // Mode association : ouvert depuis Réglages > Bluetooth, fermé après 60 s
 static const uint32_t DUREE_ASSOCIATION = 60000;
@@ -698,6 +704,35 @@ void btTache() {
 
   // Connexion longue : on donne régulièrement des nouvelles (batterie, villes)
   if (connecte && abonne && millis() - derniereInfo > PERIODE_INFO) envoyerInfo();
+
+  // Synchro demandée au téléphone : par le bouton, ou d'office quand la météo vieillit sans
+  // WiFi (Android bride les tâches de fond de l'app : c'est Silky qui la relance)
+  static uint32_t derniereDemande = 0;
+  static bool     dejaDemande = false;
+  if (connecte && abonne) {
+    bool auto_ = !netIsConnected() && meteoPerimee() &&
+                 (!dejaDemande || millis() - derniereDemande > ECART_DEMANDES);
+    if (synchroDemandee || auto_) {
+      synchroDemandee = false;
+      dejaDemande = true;
+      derniereDemande = millis();
+      envoyer("{\"t\":\"cmd\",\"c\":\"synchro\"}");
+    }
+  }
+}
+
+void btDemanderSynchro() { synchroDemandee = true; }
+
+// Une ville sans données, ou mise à jour il y a plus de 30 min (sans ville : la position du
+// téléphone, qu'il envoie comme une ville)
+bool meteoPerimee() {
+  uint8_t n = meteoNbVilles();
+  if (n == 0) return true;
+  for (uint8_t i = 0; i < n; i++) {
+    Meteo m;
+    if (!meteoGetVille(i, &m) || millis() - m.majMillis > METEO_PERIMEE) return true;
+  }
+  return false;
 }
 
 // Seule l'app Compagnon s'abonne à nos notifications : une autre app restée connectée

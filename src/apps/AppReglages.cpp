@@ -77,7 +77,7 @@ static void pageAffichage(lv_obj_t *c) {
   sliderSetValeur(sliderLumi, v < 1 ? 1 : v);
   ddTheme    = creerDropdown(c, T("Thème", "Theme"), themeOptions(), themeCb);
   ddRotation = creerDropdown(c, "Rotation", "0\n90\n180\n270", rotationCb);
-  ddMenu     = creerDropdown(c, "Menu", T("Liste\nGrille\nMolette", "List\nGrid\nWheel"), menuCb);
+  ddMenu     = creerDropdown(c, "Menu", T("Liste\nGrille\nMolette\nCartes", "List\nGrid\nWheel\nCards"), menuCb);
   dropdownSetValeur(ddTheme, reglages.theme);
   dropdownSetValeur(ddRotation, reglages.rotation);
   dropdownSetValeur(ddMenu, reglages.launcher);

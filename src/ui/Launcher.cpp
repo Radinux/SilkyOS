@@ -144,9 +144,9 @@ static const int32_t ECART_REPERE  = 8;     // Paysage : nom → repère
 // sur l'app la plus proche dès qu'on arrête de tourner.
 static const float    VITESSE_LENTE = 5.0f;    // Crans/s en dessous desquels un cran = une app
 static const float    VITESSE_VITE  = 20.0f;   // Crans/s à partir desquels on atteint GAIN_MAX
-static const float    GAIN_MAX      = 4.0f;
+static const float    GAIN_MAX      = 1.0f;    // 1 : un cran = une app, jamais de saut
 static const uint32_t DELAI_AIMANT  = 120;     // ms sans cran avant de s'aimanter sur une app
-static const float    GLISSE        = 0.28f;   // Part du chemin restant parcourue à chaque image
+static const float    GLISSE        = 0.42f;   // Part du chemin restant parcourue à chaque image
 
 static lv_obj_t   *roue = nullptr;
 static lv_timer_t *timerRoue = nullptr;
@@ -388,6 +388,180 @@ static void creerRoue(lv_obj_t *ecran, lv_obj_t *contenu, int8_t selection) {
   majRoue();
 }
 
+// ---------- Style cartes : une grande carte par app, en boucle ----------
+// La carte de l'app sélectionnée occupe le centre, ses voisines dépassent sur les côtés,
+// assombries. La molette fait glisser les cartes ; après la dernière app revient la première.
+// Cinq cartes seulement, recyclées : elles changent d'app en passant hors de l'écran.
+static const int     NB_CARTES     = 5;       // Positions -2..+2 autour du centre
+static const int32_t DEPASSE       = 14;      // Ce qui reste visible des voisines (portrait)
+static const int32_t ECART_CARTES  = 8;
+static const int32_t LARGEUR_MAX   = 156;     // Largeur d'une carte au plus (paysage)
+static const float   GLISSE_CARTES = 0.4f;    // Part du chemin restant parcourue à chaque image
+
+static lv_obj_t   *cartes[NB_CARTES];
+static int16_t     appCarte[NB_CARTES];        // App affichée par chaque carte (-1 = aucune)
+static lv_obj_t   *zoneCartes = nullptr;
+static lv_timer_t *timerCartes = nullptr;
+static float       posCartes = 0;             // En apps, sans borne : la boucle est un modulo
+static int32_t     cibleCartes = 0;
+static int32_t     largeurCarte, hauteurCarte;
+static lv_obj_t   *carteFocus = nullptr;
+
+static int modApp(int32_t i) { int32_t m = i % NB_APPS; return m < 0 ? m + NB_APPS : m; }
+
+static void carteClicCb(lv_event_t *e) {
+  lv_obj_t *c = (lv_obj_t *)lv_event_get_current_target(e);
+  uiOuvrirApp((int8_t)(intptr_t)lv_obj_get_user_data(c), uiAnimEntree());
+}
+
+// Remplit une carte avec une app : pastille, nom, position dans la liste
+static void remplirCarte(int k, int app) {
+  if (appCarte[k] == app) return;
+  appCarte[k] = app;
+  lv_obj_t *c = cartes[k];
+  lv_obj_set_user_data(c, (void *)(intptr_t)app);
+  lv_obj_t *pastille = lv_obj_get_child(c, 0);
+  lv_label_set_text_static(lv_obj_get_child(pastille, 0), apps[app].icone);
+  lv_label_set_text_static(lv_obj_get_child(c, 1), appNom(app));
+  lv_label_set_text_fmt(lv_obj_get_child(c, 2), "%d / %d", app + 1, (int)NB_APPS);
+}
+
+// Place les cartes selon posCartes, et les éclaire selon leur distance au centre
+static void majCartes() {
+  if (!zoneCartes) return;
+  int32_t base = (int32_t)floorf(posCartes);
+  float   frac = posCartes - base;
+  int32_t pas  = largeurCarte + uiPx(ECART_CARTES);
+  int32_t x0   = (lv_obj_get_content_width(zoneCartes) - largeurCarte) / 2;
+  int32_t y0   = (lv_obj_get_content_height(zoneCartes) - hauteurCarte) / 2;
+
+  lv_obj_t *auCentre = nullptr;
+  float plusProche = 99;
+  for (int k = 0; k < NB_CARTES; k++) {
+    int rang = k - NB_CARTES / 2;              // -2..+2
+    int app  = modApp(base + rang);
+    remplirCarte(k, app);
+    float d = rang - frac;                     // En cartes, signé
+    lv_obj_set_pos(cartes[k], x0 + lroundf(d * pas), y0);
+
+    float ad = fabsf(d);
+    if (ad < plusProche) { plusProche = ad; auCentre = cartes[k]; }
+    int32_t eclat = 255 - (int32_t)((ad > 1 ? 1 : ad) * 150);    // 255 au centre, 105 à côté
+    lv_color_t fond = lv_color_hex(COUL_FOND);
+    lv_color_t teinte = lv_color_mix(lv_color_hex(apps[app].couleur), lv_color_hex(COUL_CARTE), 60);
+    lv_obj_set_style_bg_color(cartes[k], lv_color_mix(teinte, fond, eclat), 0);
+    lv_obj_t *pastille = lv_obj_get_child(cartes[k], 0);
+    lv_obj_set_style_bg_color(pastille, lv_color_mix(lv_color_hex(apps[app].couleur), fond, eclat), 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(pastille, 0), lv_color_mix(lv_color_white(), fond, eclat), 0);
+    lv_obj_set_style_text_color(lv_obj_get_child(cartes[k], 1),
+                                lv_color_mix(lv_color_hex(COUL_TEXTE), fond, eclat), 0);
+  }
+
+  // Le clic ouvre l'app de la carte du centre
+  if (auCentre && auCentre != carteFocus) {
+    carteFocus = auCentre;
+    lv_group_focus_obj(auCentre);
+  }
+}
+
+static void cartesTick(lv_timer_t *) {
+  if (!zoneCartes) return;
+  uint32_t maintenant = millis();
+  int32_t crans = lvglPopRoue();
+  if (crans != 0) {
+    cibleCartes += crans;                      // Un cran = une carte, jamais de saut
+  }
+
+  float reste = cibleCartes - posCartes;
+  if (fabsf(reste) < 0.004f) {
+    if (posCartes == (float)cibleCartes) return;   // Immobile : rien à redessiner
+    posCartes = (float)cibleCartes;
+  } else {
+    posCartes += reste * GLISSE_CARTES;
+  }
+  // La boucle : on reste près de zéro sans que rien ne bouge à l'écran
+  if (cibleCartes >= NB_APPS && posCartes >= NB_APPS) { cibleCartes -= NB_APPS; posCartes -= NB_APPS; }
+  if (cibleCartes < 0 && posCartes < 0)               { cibleCartes += NB_APPS; posCartes += NB_APPS; }
+  majCartes();
+}
+
+static void cartesSupprCb(lv_event_t *e) {
+  if (lv_event_get_target(e) != zoneCartes) return;    // Voir roueSupprCb
+  zoneCartes = carteFocus = nullptr;
+  if (timerCartes) { lv_timer_delete(timerCartes); timerCartes = nullptr; }
+}
+
+static lv_obj_t *creerCarte(lv_obj_t *parent) {
+  lv_obj_t *c = lv_obj_create(parent);
+  lv_obj_remove_style_all(c);                  // Ni contour ni surbrillance : le centre suffit
+  lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_flag(c, LV_OBJ_FLAG_IGNORE_LAYOUT);
+  lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_remove_flag(c, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+  lv_obj_set_size(c, largeurCarte, hauteurCarte);
+  lv_obj_set_style_bg_opa(c, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(c, uiPx(22), 0);
+  lv_obj_set_style_pad_all(c, uiPx(10), 0);
+  lv_obj_set_flex_flow(c, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(c, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_add_event_cb(c, carteClicCb, LV_EVENT_CLICKED, nullptr);
+  lv_group_add_obj(lv_group_get_default(), c);
+
+  int32_t diametre = uiPx(uiPaysage() ? 64 : 76);
+  lv_obj_t *pastille = lv_obj_create(c);
+  lv_obj_remove_style_all(pastille);
+  lv_obj_set_size(pastille, diametre, diametre);
+  lv_obj_set_style_bg_opa(pastille, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(pastille, LV_RADIUS_CIRCLE, 0);
+  lv_obj_remove_flag(pastille, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_t *icone = lv_label_create(pastille);
+  lv_obj_set_style_text_font(icone, uiGabarit().iconeGrande, 0);
+  lv_obj_center(icone);
+
+  lv_obj_t *nom = lv_label_create(c);
+  lv_obj_set_style_text_font(nom, uiGabarit().titre, 0);
+  lv_obj_set_style_pad_top(nom, uiPx(12), 0);
+  lv_obj_set_width(nom, lv_pct(100));
+  lv_obj_set_style_text_align(nom, LV_TEXT_ALIGN_CENTER, 0);
+  lv_label_set_long_mode(nom, LV_LABEL_LONG_MODE_DOTS);
+
+  lv_obj_t *rang = lv_label_create(c);
+  lv_obj_set_style_text_font(rang, uiGabarit().mini, 0);
+  lv_obj_set_style_text_color(rang, lv_color_hex(COUL_TEXTE_2), 0);
+  lv_obj_set_style_pad_top(rang, uiPx(4), 0);
+  return c;
+}
+
+static void creerCartes(lv_obj_t *ecran, lv_obj_t *contenu, int8_t selection) {
+  zoneCartes = contenu;
+  lv_obj_set_layout(contenu, LV_LAYOUT_NONE);
+  lv_obj_set_style_pad_all(contenu, 0, 0);
+  lv_obj_remove_flag(contenu, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_scrollbar_mode(contenu, LV_SCROLLBAR_MODE_OFF);
+  // Marque lue par Lvgl.cpp (dansRoue) : les crans arrivent bruts, via lvglPopRoue()
+  lv_obj_set_scroll_snap_x(contenu, LV_SCROLL_SNAP_CENTER);
+  lv_obj_add_event_cb(contenu, cartesSupprCb, LV_EVENT_DELETE, nullptr);
+
+  lv_obj_update_layout(ecran);
+  int32_t l = lv_obj_get_content_width(contenu), h = lv_obj_get_content_height(contenu);
+  largeurCarte = l - 2 * (uiPx(DEPASSE) + uiPx(ECART_CARTES));
+  if (largeurCarte > uiPx(LARGEUR_MAX)) largeurCarte = uiPx(LARGEUR_MAX);
+  hauteurCarte = h - 2 * uiPx(uiPaysage() ? 6 : 12);
+
+  for (int k = 0; k < NB_CARTES; k++) {
+    cartes[k] = creerCarte(contenu);
+    appCarte[k] = -1;
+  }
+
+  if (timerCartes) lv_timer_delete(timerCartes);   // Ancien écran pas encore supprimé
+  timerCartes = lv_timer_create(cartesTick, 16, nullptr);
+  lvglPopRoue();                                   // Crans d'avant : pas pour nous
+  cibleCartes = selection < 0 ? 0 : selection;
+  posCartes = (float)cibleCartes;
+  carteFocus = nullptr;
+  majCartes();
+}
+
 // ---------- Affichage ----------
 void launcherAfficher(int8_t selection, lv_screen_load_anim_t anim) {
   // La description de transition doit exister tant que les tuiles vivent : static, créée une fois
@@ -398,6 +572,12 @@ void launcherAfficher(int8_t selection, lv_screen_load_anim_t anim) {
 
   lv_obj_t *ecran;
   lv_obj_t *contenu = uiCreerEcran(nullptr, &ecran);     // nullptr = logo SilkyOS en titre
+
+  if (reglages.launcher == 3) {               // Cartes
+    creerCartes(ecran, contenu, selection);
+    uiChargerEcran(ecran, contenu, anim);
+    return;
+  }
 
   if (reglages.launcher == 2) {               // Molette
     creerRoue(ecran, contenu, selection);

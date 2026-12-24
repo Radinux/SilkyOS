@@ -15,7 +15,7 @@
 // ---------- Compensation de la charge ----------
 // La tension chute sous la consommation (résistance interne + protection + fils) :
 // on estime le courant d'après ce qui est allumé, et on remonte à la tension à vide.
-#define R_INTERNE_MOHM   200      // LiPo 1000 mAh, circuit de protection et fils compris
+#define R_INTERNE_MOHM   200      // LiPo 800 mAh, circuit de protection et fils compris
 
 // ---------- Réglages de la mesure ----------
 #define NB_ECHANTILLONS  32       // Moyenne sur 32 lectures pour gommer le bruit de l'ADC

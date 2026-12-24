@@ -163,21 +163,9 @@ static bool peutDefiler(bool versBas) {
   return false;
 }
 
-// Le focus est-il dans une liste "aimantée" (molette du menu) ? Elle reçoit alors les crans
-// bruts (lvglPopRoue) et fait défiler elle-même, selon la vitesse de rotation.
-// Vitesse de rotation dans les listes à focus (Réglages...), en crans/s, lissée
-static float    vitesseFocus = 0;
+// Le focus est-il dans une liste "aimantée" (molette ou cartes du menu) ? Elle reçoit alors
+// les crans bruts (lvglPopRoue) et fait défiler elle-même.
 static uint32_t dernierCranFocus = 0;
-
-// Une page qui défile ou un écran qui arrive : on attend. Les animations sans rapport
-// (titre qui défile en boucle, barre de volume...) ne bloquent pas la molette.
-static bool defilementEnCours() {
-  lv_obj_t *focus = lv_group_get_focused(groupe);
-  for (lv_obj_t *o = focus ? lv_obj_get_parent(focus) : nullptr; o; o = lv_obj_get_parent(o)) {
-    if (lv_anim_get(o, nullptr)) return true;
-  }
-  return false;
-}
 
 static bool dansRoue() {
   lv_obj_t *focus = lv_group_get_focused(groupe);
@@ -218,26 +206,12 @@ static void encoderReadCb(lv_indev_t *indev, lv_indev_data_t *data) {
   }
 
   // ---- Rotation ----
-  // Crans tournés pendant qu'une page défilait : gardés, et rejoués un par un à l'arrivée
-  static int8_t    enAttente   = 0;
-  lv_obj_t *focusActuel = lv_group_get_focused(groupe);
-  if (enAttente && (capture || focusActuel == nullptr || lv_obj_get_screen(focusActuel) != lv_screen_active()))
-    enAttente = 0;                            // Écran changé, jeu lancé : on oublie
-  if (diff != 0 && enAttente != 0 && (diff > 0) != (enAttente > 0))
-    enAttente = 0;                            // Changement de sens : on repart de zéro
-  bool rejoue = false;
-  if (diff == 0 && enAttente != 0 && !defilementEnCours()) {
-    diff = enAttente > 0 ? 1 : -1;
-    enAttente -= diff;
-    rejoue = true;
-  }
-
   if (capture) {
     // Un jeu a pris l'encodeur : les crans sont pour lui
     evtRotation += diff;
     diff = 0;
   } else if (dansRoue()) {
-    // Molette du menu : elle gère elle-même les crans, selon la vitesse de rotation
+    // Molette ou cartes du menu : elles gèrent elles-mêmes les crans
     evtRoue += diff;
     diff = 0;
   } else if (lv_group_get_obj_count(groupe) == 0) {
@@ -245,40 +219,25 @@ static void encoderReadCb(lv_indev_t *indev, lv_indev_data_t *data) {
     evtScroll += diff;
     diff = 0;
   } else if (diff != 0 && !lv_group_get_editing(groupe)) {
-    // Tourner vite saute plusieurs widgets (jusqu'à 3 par cran), comme la molette du menu
+    // Un cran = un widget, jamais plus, et tout de suite, même si la page défile encore :
+    // LVGL relance alors le défilement vers le nouveau widget depuis là où il en est.
     uint32_t maintenant = millis();
-    uint32_t dt = maintenant - dernierCranFocus;
-    float inst = (dt > 0 && dt < 300) ? 1000.0f * abs(diff) / dt : 0.0f;
-    vitesseFocus = (dt >= 300) ? inst : vitesseFocus * 0.5f + inst * 0.5f;
+    bool isole = maintenant - dernierCranFocus > 250;    // Cran isolé, pas une rotation rapide
     dernierCranFocus = maintenant;
-    int gain = vitesseFocus > 25 ? 3 : vitesseFocus > 14 ? 2 : 1;
-
-    // Un cran à la fois : ceux qui arrivent groupés attendent leur tour, comme pendant un défilement
-    int32_t sens = (diff > 0) ? 1 : -1;
-    if (gain == 1) enAttente = (int8_t)constrain(enAttente + diff - sens, -4, 4);
-    diff = sens;
-    bool versBas = (diff > 0);
-
-    if (gain == 1 && defilementEnCours()) {
-      // Pendant un défilement : le cran attend la fin (au plus 4 d'avance), puis il est rejoué
-      enAttente = (int8_t)constrain(enAttente + diff, -4, 4);
-      diff = 0;
-    } else if (focusAuBout(versBas) && peutDefiler(versBas)) {
-      // Au bout des widgets, mais il reste de la page à voir : on la fait défiler
-      evtScroll += diff;
-      diff = 0;
-    } else if (gain > 1) {
-      // Rapide : on avance nous-mêmes, sans reboucler au bout de la liste
-      for (int i = 0; i < gain && !focusAuBout(versBas); i++) {
-        if (versBas) lv_group_focus_next(groupe);
-        else         lv_group_focus_prev(groupe);
+    bool versBas = diff > 0;
+    for (int32_t n = abs(diff); n > 0; n--) {
+      if (focusAuBout(versBas)) {
+        if (peutDefiler(versBas)) evtScroll += versBas ? 1 : -1;   // Reste de la page à voir
+        else if (isole) {                                           // Reboucle, mais seulement
+          if (versBas) lv_group_focus_next(groupe);                // sur un cran isolé
+          else         lv_group_focus_prev(groupe);
+        }
+        break;
       }
-      diff = 0;
-    } else if (rejoue && focusAuBout(versBas)) {
-      diff = 0;                               // Un cran en attente ne fait pas reboucler la liste
-      enAttente = 0;
+      if (versBas) lv_group_focus_next(groupe);
+      else         lv_group_focus_prev(groupe);
     }
-    // Sinon, LVGL déplace le focus, et reboucle au début ou à la fin si besoin
+    diff = 0;
   }
   data->enc_diff = diff;
 

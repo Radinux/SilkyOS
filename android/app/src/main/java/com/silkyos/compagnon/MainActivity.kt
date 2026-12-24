@@ -86,11 +86,16 @@ class MainActivity : ComponentActivity() {
             Batterie.demander(this)
         }
         // Après une mise à jour de l'app, Android oublie parfois de relancer l'écoute des notifications
+        // (le Honor ignore même requestRebind) : si elle n'est toujours pas branchée 3 s plus tard,
+        // on désactive puis réactive le service, ce qui force Android à le rebrancher
         if (EcouteNotifs.accesAccorde(this)) {
-            android.service.notification.NotificationListenerService.requestRebind(
-                android.content.ComponentName(this, EcouteNotifs::class.java)
-            )
+            val composant = android.content.ComponentName(this, EcouteNotifs::class.java)
+            android.service.notification.NotificationListenerService.requestRebind(composant)
+            android.os.Handler(mainLooper).postDelayed({
+                if (!EcouteNotifs.branchee) EcouteNotifs.rebrancher(this)
+            }, 3_000)
         }
+        Gardien.demarrer(this)              // L'app reste active, même fermée
         setContent {
             MaterialTheme(
                 colorScheme = darkColorScheme(
@@ -185,6 +190,7 @@ private fun Ecran() {
                 choisir = { adr ->
                     recherche = false
                     Stockage.associer(ctx, adr)
+                    Gardien.demarrer(ctx)
                     adresse = adr
                     EcouteNotifs.reveiller()          // La liaison permanente s'y connecte
                 },
@@ -218,6 +224,7 @@ private fun Ecran() {
                     },
                     oublier = {
                         Synchro.annuler(ctx)
+                        Gardien.arreter(ctx)
                         Stockage.oublier(ctx)
                         auto = true
                         trouves.clear()

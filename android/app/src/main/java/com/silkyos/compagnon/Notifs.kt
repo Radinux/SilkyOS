@@ -147,6 +147,7 @@ class EcouteNotifs : NotificationListenerService() {
     // ---------------------------------------------------------------- Musique
 
     override fun onListenerConnected() {
+        branchee = true
         demarrerLien()
         val msm = getSystemService(MediaSessionManager::class.java) ?: return
         sessions = msm
@@ -158,6 +159,7 @@ class EcouteNotifs : NotificationListenerService() {
     }
 
     override fun onListenerDisconnected() {
+        branchee = false
         runCatching { sessions?.removeOnActiveSessionsChangedListener(changementSessions) }
         controleur?.unregisterCallback(rappelControleur)
         controleur = null
@@ -323,6 +325,15 @@ class EcouteNotifs : NotificationListenerService() {
     }
 
     private fun executer(commande: String) {
+        // Silky demande l'heure et la météo (bouton Actualiser, ou météo trop vieille) :
+        // on synchronise tout de suite, sans attendre la tâche de fond qu'Android retarde
+        if (commande == "synchro") {
+            portee.launch {
+                Synchro.lancer(applicationContext, premierPlan = false)
+                    .onFailure { Log.w(TAG, "synchro demandee", it) }
+            }
+            return
+        }
         val c = controleur
         Log.d(TAG, "executer $commande sur ${c?.packageName} (etat ${c?.playbackState?.state})")
         if (c == null) return
@@ -357,6 +368,8 @@ class EcouteNotifs : NotificationListenerService() {
     companion object {
         /** La liaison permanente tourne (Synchro ne doit pas se désabonner, ni se connecter à côté). */
         @Volatile var boucleActive = false
+        /** Android a bien branché l'écoute (notifications, musique) : faux après certaines mises à jour. */
+        @Volatile var branchee = false
         @Volatile var lienActif: LienBle? = null
         @Volatile private var tentative = false     // Connexion (ou association) en cours
         /** Une seule suite d'opérations Bluetooth à la fois, synchro comprise. */
@@ -381,6 +394,17 @@ class EcouteNotifs : NotificationListenerService() {
             }
         }
         private const val TAG = "SilkyMusique"
+
+        /** Force Android à rebrancher l'écoute : désactiver puis réactiver le service (le Honor
+         *  ignore requestRebind après une mise à jour de l'app). */
+        fun rebrancher(ctx: Context) {
+            if (!accesAccorde(ctx)) return
+            val composant = ComponentName(ctx, EcouteNotifs::class.java)
+            requestRebind(composant)
+            val pm = ctx.packageManager
+            pm.setComponentEnabledSetting(composant, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)
+            pm.setComponentEnabledSetting(composant, PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP)
+        }
 
         fun accesAccorde(ctx: Context) =
             NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)

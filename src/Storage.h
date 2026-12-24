@@ -14,7 +14,7 @@ struct Reglages {
   uint8_t theme;         // Index de la palette de couleurs
   uint8_t fuseau;        // Index du fuseau (0 = UTC-12 ... 12 = UTC+0 ... 26 = UTC+14)
   uint8_t veille;        // Index de la durée de veille (voir uiVeilleOptions)
-  uint8_t launcher;      // Style du menu : 0 = liste, 1 = grille, 2 = molette
+  uint8_t launcher;      // Style du menu : 0 = liste, 1 = grille, 2 = molette, 3 = cartes
   bool    heureEte;      // Heure d'été automatique (règles de l'UE)
   bool    aod;           // En veille : horloge atténuée au lieu d'un écran noir
   uint8_t langue;        // 0 = français, 1 = anglais (voir Langue.h)
