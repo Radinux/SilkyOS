@@ -70,7 +70,7 @@ const Gabarit &uiGabarit() {
   g.chiffres       = &silky_chiffres_96;
   g.chiffresMoyens = &silky_chiffres_64;
   g.chiffresPetits = &silky_chiffres_52;
-  g.chiffresAnneau = &silky_chiffres_40;
+  g.chiffresAnneau = g.paysage ? &silky_chiffres_32 : &silky_chiffres_40;   // Anneaux plus petits en paysage
   return g;
 }
 
@@ -137,7 +137,8 @@ lv_obj_t *uiCreerEcran(const char *titre, lv_obj_t **ecranOut) {
 
   lv_obj_t *ecran = lv_obj_create(nullptr);
   lv_obj_set_style_bg_color(ecran, lv_color_hex(COUL_FOND), 0);
-  lv_obj_set_flex_flow(ecran, LV_FLEX_FLOW_COLUMN);
+  // En paysage, la barre d'état est une colonne à gauche : toute la hauteur reste au contenu
+  lv_obj_set_flex_flow(ecran, pay ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_all(ecran, 0, 0);
   lv_obj_set_style_pad_gap(ecran, 0, 0);
 
@@ -154,23 +155,26 @@ lv_obj_t *uiCreerEcran(const char *titre, lv_obj_t **ecranOut) {
 
   // Dans une app, le centre de la barre d'état montre le WiFi et le Bluetooth (Barres.cpp) :
   // l'en-tête ne fait que réserver la hauteur de la barre. Le launcher, lui, y met le logo.
-  if (titre) {
+  if (pay) {                                   // Colonne de la barre verticale (pas de logo)
+    lv_obj_set_size(entete, barresLargeur(), lv_pct(100));
+  } else if (titre) {
     lv_obj_set_height(entete, lv_font_get_line_height(policeTitre) + 2 * uiPx(2));
   } else {
     lv_obj_center(uiCreerLogo(entete, policeTitre));
   }
-  barresConnexion(titre != nullptr);
+  barresConnexion(pay || titre != nullptr);
 
   // --- Zone de contenu ---
   lv_obj_t *contenu = lv_obj_create(ecran);
-  lv_obj_set_width(contenu, lv_pct(100));
+  if (pay) lv_obj_set_height(contenu, lv_pct(100));
+  else     lv_obj_set_width(contenu, lv_pct(100));
   lv_obj_set_flex_grow(contenu, 1);
   lv_obj_set_style_radius(contenu, 0, 0);
   lv_obj_set_style_border_width(contenu, 0, 0);
   lv_obj_set_style_bg_opa(contenu, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_pad_top(contenu, uiPx(pay ? 4 : 6), 0);
-  lv_obj_set_style_pad_bottom(contenu, uiPx(pay ? 10 : 16), 0);
-  lv_obj_set_style_pad_left(contenu, uiPx(8), 0);
+  lv_obj_set_style_pad_top(contenu, uiPx(pay ? 8 : 6), 0);
+  lv_obj_set_style_pad_bottom(contenu, uiPx(pay ? 8 : 16), 0);
+  lv_obj_set_style_pad_left(contenu, uiPx(pay ? 2 : 8), 0);
   lv_obj_set_style_pad_right(contenu, uiPx(12), 0);     // Place pour la barre de défilement
   lv_obj_set_style_pad_row(contenu, uiPx(8), 0);
 

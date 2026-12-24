@@ -23,6 +23,7 @@ void launcherAfficher(int8_t selection, lv_screen_load_anim_t anim);
 // ---------- Barres (état + appui) ----------
 void barresCreer();
 void barresMontrer();
+int32_t barresLargeur();            // Paysage : largeur de la barre d'état, verticale à gauche
 void barresMaj();
 void barresConnexion(bool visible);   // Icônes WiFi / Bluetooth au centre (apps), ou rien (launcher)
 

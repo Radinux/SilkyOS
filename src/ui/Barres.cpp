@@ -25,22 +25,26 @@ static lv_obj_t *creerLabelEtat(lv_align_t align, int32_t x) {
   return l;
 }
 
+static int derniereMinute = -2;                  // Remis à zéro par barresMontrer() (rotation)
+static int dernierAffiche = -2;                  // Batterie ; -1 = USB
+
+int32_t barresLargeur() { return uiPx(30); }
+
 // Ne redessine que quand la minute change
 static void majHeure() {
-  static int derniereMinute = -2;
   struct tm t;
   int minute = clockGet(&t) ? t.tm_hour * 60 + t.tm_min : -1;
   if (minute == derniereMinute) return;
   derniereMinute = minute;
 
-  if (minute < 0) lv_label_set_text(labelHeure, "--:--");
-  else            lv_label_set_text_fmt(labelHeure, "%02d:%02d", t.tm_hour, t.tm_min);
+  const char *format = uiPaysage() ? "%02d\n%02d" : "%02d:%02d";   // Paysage : heures sur minutes
+  if (minute < 0) lv_label_set_text(labelHeure, uiPaysage() ? "--\n--" : "--:--");
+  else            lv_label_set_text_fmt(labelHeure, format, t.tm_hour, t.tm_min);
   pointAPlacer = true;                            // La largeur de l'heure a pu changer
 }
 
 // Ne redessine que quand l'affichage change
 static void majBatterie() {
-  static int dernierAffiche = -2;                 // -1 = USB
   int affiche = batteryOnUsb() ? -1 : batteryPercent();
   if (affiche == dernierAffiche) return;
   dernierAffiche = affiche;
@@ -57,7 +61,8 @@ static void majBatterie() {
   };
   int niveau = affiche >= 90 ? 4 : affiche >= 65 ? 3 : affiche >= 40 ? 2 : affiche >= 15 ? 1 : 0;
 
-  lv_label_set_text_fmt(labelBatterie, "%d%% %s", affiche, symboles[niveau]);
+  if (uiPaysage()) lv_label_set_text_fmt(labelBatterie, "%s\n%d%%", symboles[niveau], affiche);
+  else             lv_label_set_text_fmt(labelBatterie, "%d%% %s", affiche, symboles[niveau]);
   lv_obj_set_style_text_color(labelBatterie,
       lv_color_hex(niveau == 0 ? COUL_ROUGE : COUL_TEXTE_2), 0);
 }
@@ -87,7 +92,8 @@ static void majPoint() {
   if (visible && pointAPlacer) {
     pointAPlacer = false;
     lv_obj_update_layout(labelHeure);
-    lv_obj_align_to(pointNotif, labelHeure, LV_ALIGN_OUT_RIGHT_MID, uiPx(5), 0);
+    if (uiPaysage()) lv_obj_align_to(pointNotif, labelHeure, LV_ALIGN_OUT_BOTTOM_MID, 0, uiPx(5));
+    else             lv_obj_align_to(pointNotif, labelHeure, LV_ALIGN_OUT_RIGHT_MID, uiPx(5), 0);
   }
 }
 
@@ -166,10 +172,24 @@ void barresCreer() {
 
 void barresMontrer() {
   // L'écran a pu tourner depuis la dernière fois : police et marges à sa taille
+  bool pay = uiPaysage();
   lv_obj_set_style_text_font(labelHeure,    uiGabarit().mini, 0);
   lv_obj_set_style_text_font(labelBatterie, uiGabarit().mini, 0);
-  lv_obj_align(labelHeure,    LV_ALIGN_TOP_LEFT,   uiPx(8),  uiPx(4));
-  lv_obj_align(labelBatterie, LV_ALIGN_TOP_RIGHT, -uiPx(8), uiPx(4));
+  lv_obj_t *etiquettes[] = { labelHeure, labelBatterie };
+  for (lv_obj_t *l : etiquettes) {             // Paysage : centrées dans la colonne de gauche
+    lv_obj_set_width(l, pay ? barresLargeur() : LV_SIZE_CONTENT);
+    lv_obj_set_style_text_align(l, pay ? LV_TEXT_ALIGN_CENTER : LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_set_style_text_line_space(l, pay ? uiPx(1) : 0, 0);
+  }
+  if (pay) {
+    lv_obj_align(labelHeure,    LV_ALIGN_TOP_LEFT,    0, uiPx(8));
+    lv_obj_align(labelBatterie, LV_ALIGN_BOTTOM_LEFT, 0, -uiPx(10));
+  } else {
+    lv_obj_align(labelHeure,    LV_ALIGN_TOP_LEFT,   uiPx(8),  uiPx(4));
+    lv_obj_align(labelBatterie, LV_ALIGN_TOP_RIGHT, -uiPx(8), uiPx(4));
+  }
+  derniereMinute = -2;                         // Textes refaits au format de l'écran
+  dernierAffiche = -2;
   lv_obj_set_height(barreAppui, uiPx(6));
   lv_obj_set_size(pointNotif, uiPx(7), uiPx(7));
   pointAPlacer = true;
@@ -178,7 +198,11 @@ void barresMontrer() {
   lv_obj_set_style_text_font(icoBt,   uiGabarit().mini, 0);
   lv_obj_set_style_text_color(icoWifi, lv_color_hex(COUL_TEXTE_2), 0);
   lv_obj_set_style_pad_column(zoneConnexion, uiPx(6), 0);
-  lv_obj_align(zoneConnexion, LV_ALIGN_TOP_MID, 0, uiPx(4));
+  lv_obj_set_style_pad_row(zoneConnexion, uiPx(8), 0);
+  lv_obj_set_flex_flow(zoneConnexion, pay ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW);
+  lv_obj_set_width(zoneConnexion, pay ? barresLargeur() : LV_SIZE_CONTENT);
+  if (pay) lv_obj_align(zoneConnexion, LV_ALIGN_LEFT_MID, 0, 0);
+  else     lv_obj_align(zoneConnexion, LV_ALIGN_TOP_MID, 0, uiPx(4));
 
   lv_obj_set_hidden(labelHeure,    false);
   lv_obj_set_hidden(labelBatterie, false);

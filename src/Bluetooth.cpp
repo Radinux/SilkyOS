@@ -31,7 +31,7 @@
 //    {"t":"ville-","ville":"Paris"}           Retire une ville
 //    {"t":"ville1","ville":"Paris"}           En fait la ville principale (AOD, 1re carte)
 //    {"t":"notif","app":"..","titre":"..","texte":".."}      Notification du téléphone (bandeau)
-//    {"t":"musique","present":1,"lecture":1,"vol":60,
+//    {"t":"musique","present":1,"lecture":1,"vol":60,"pos":ms,"duree":ms,
 //     "app":"..","titre":"..","artiste":".."}  Musique du téléphone (present 0 : plus rien)
 //    {"t":"pochette","n":3,"i":0,"d":"<base64>"}  Pochette (JPEG 88 px) en n morceaux ; n 0 : aucune
 //    {"t":"icone","app":"..","n":3,"i":0,"d":".."} Icône d'une app (32 px, RGB565 brut), avant sa notif
@@ -437,6 +437,9 @@ static void traiterMusique(JsonDocument &doc) {
   m.present = (doc["present"] | 0) != 0;
   m.lecture = (doc["lecture"] | 0) != 0;
   m.vol     = constrain((int)(doc["vol"] | 0), 0, 100);
+  m.pos     = doc["pos"] | 0u;
+  m.duree   = doc["duree"] | 0u;
+  m.recu    = millis();
   sansAccents(m.app,     doc["app"]     | "", sizeof(m.app));
   sansAccents(m.titre,   doc["titre"]   | "", sizeof(m.titre));
   sansAccents(m.artiste, doc["artiste"] | "", sizeof(m.artiste));
@@ -542,6 +545,11 @@ bool musiquePochette(uint32_t &version, uint8_t *dest, size_t max, size_t &taill
   return change;
 }
 
+uint32_t musiquePosition(const EtatMusique &e) {
+  uint32_t p = e.pos + (e.lecture ? millis() - e.recu : 0);
+  return (e.duree && p > e.duree) ? e.duree : p;
+}
+
 void musiqueEtat(EtatMusique &e) {
   portENTER_CRITICAL(&verrouMusique);
   e = musique;
@@ -553,7 +561,11 @@ void musiqueCommande(MusiqueCmd c) {
   xQueueSend(fileCmd, &c, 0);
   // Réponse immédiate à l'écran, le téléphone confirmera
   portENTER_CRITICAL(&verrouMusique);
-  if (c == MUS_LECTURE)   musique.lecture = !musique.lecture;
+  if (c == MUS_LECTURE) {                      // La position s'arrête (ou repart) d'ici
+    musique.pos     = musiquePosition(musique);
+    musique.recu    = millis();
+    musique.lecture = !musique.lecture;
+  }
   if (c == MUS_VOL_PLUS)  musique.vol = min(100, musique.vol + 7);
   if (c == MUS_VOL_MOINS) musique.vol = max(0, musique.vol - 7);
   portEXIT_CRITICAL(&verrouMusique);

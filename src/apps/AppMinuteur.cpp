@@ -178,7 +178,7 @@ static void presetCb(lv_event_t *e) {
 // Une case ronde : le nombre en grand, l'unité dessous en accent
 static lv_obj_t *creerPreset(lv_obj_t *parent, uint8_t i) {
   const Gabarit &g = uiGabarit();
-  int32_t d = uiPx(g.paysage ? 50 : 46);
+  int32_t d = uiPx(g.paysage ? 48 : 46);           // En paysage : voir la largeur de blocPresets
   lv_obj_t *b = lv_button_create(parent);
   lv_obj_remove_style_all(b);
   lv_obj_set_size(b, d, d);
@@ -273,8 +273,12 @@ void minuteurCreate(lv_obj_t *contenu) {
   lv_obj_remove_style_all(blocPresets);
   lv_obj_set_size(blocPresets, lv_pct(100), lv_pct(100));    // Rangées centrées dans la hauteur
   lv_obj_set_flex_flow(blocPresets, LV_FLEX_FLOW_ROW_WRAP);
-  lv_obj_set_flex_align(blocPresets, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  // Rangées centrées, écart fixe : 5 + 4 cases en paysage, 3 x 3 en portrait (le contour
+  // de sélection ne touche plus les voisines)
+  lv_obj_set_flex_align(blocPresets, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_set_style_pad_row(blocPresets, uiPx(uiPaysage() ? 10 : 8), 0);
+  lv_obj_set_style_pad_column(blocPresets, uiPx(8), 0);
+  if (uiPaysage()) lv_obj_set_width(blocPresets, 5 * uiPx(48) + 4 * uiPx(8));
   lv_obj_set_style_pad_ver(blocPresets, uiPx(6), 0);
   lv_obj_remove_flag(blocPresets, LV_OBJ_FLAG_SCROLLABLE);
   for (uint8_t i = 0; i <= NB_PRESETS; i++) creerPreset(blocPresets, i);
@@ -294,7 +298,7 @@ void minuteurCreate(lv_obj_t *contenu) {
 
   // Mode décompte : un anneau qui se vide, le temps restant et l'heure de fin au centre
   lv_obj_t *dedans;
-  blocDecompte = creerAnneau(heros, uiPx(uiPaysage() ? 126 : 150), &dedans);
+  blocDecompte = creerAnneau(heros, uiPx(uiPaysage() ? 130 : 150), &dedans);
   barreDecompte = blocDecompte;
 
   labelDecompte = lv_label_create(dedans);

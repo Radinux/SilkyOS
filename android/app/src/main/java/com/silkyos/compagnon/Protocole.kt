@@ -79,13 +79,16 @@ object Protocole {
         )
     }
 
-    /** Musique en cours sur le téléphone (null : plus rien). vol de 0 à 100. */
-    fun musique(lecture: Boolean?, app: String = "", titre: String = "", artiste: String = "", vol: Int = 0): String {
+    /** Musique en cours sur le téléphone (null : plus rien). vol de 0 à 100 ; pos et duree en ms. */
+    fun musique(lecture: Boolean?, app: String = "", titre: String = "", artiste: String = "", vol: Int = 0,
+                pos: Long = 0, duree: Long = 0): String {
         val o = JSONObject().put("t", "musique")
         if (lecture == null) return o.put("present", 0).toString()
         return o.put("present", 1)
             .put("lecture", if (lecture) 1 else 0)
             .put("vol", vol)
+            .put("pos", pos)
+            .put("duree", duree)
             .put("app", octets(nomPourSilky(app), 23))
             .put("titre", octets(sansAccents(titre), 63))
             .put("artiste", octets(sansAccents(artiste), 47))

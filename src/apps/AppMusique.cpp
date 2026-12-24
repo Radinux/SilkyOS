@@ -12,10 +12,10 @@
 
 // =====================================================================================
 //  Musique : télécommande de la musique du téléphone (via l'app Compagnon).
-//  Précédent / lecture-pause / suivant, puis volume - et +.
+//  Précédent / lecture-pause (dans l'anneau de progression du morceau) / suivant, puis volume.
 // =====================================================================================
 
-static lv_obj_t   *lTitre, *lArtiste, *icoLecture, *anneauVol, *lVol, *fond;
+static lv_obj_t   *lTitre, *lArtiste, *icoLecture, *anneauTemps, *lVol, *fond;
 static lv_timer_t *minuteur = nullptr;
 static EtatMusique affiche;               // Ce qui est à l'écran : on ne touche qu'aux changements
 static int8_t      etatAffiche;           // 0 téléphone absent, 1 rien en lecture, 2 musique
@@ -145,8 +145,10 @@ static void maj(lv_timer_t *) {
     lv_label_set_text(icoLecture, lecture ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
     lv_obj_set_style_translate_x(icoLecture, lecture ? 0 : uiPx(2), 0);   // Triangle recentré à l'œil
   }
+  // L'anneau autour de lecture : où on en est dans le morceau (vide si sa durée est inconnue)
+  int temps = (etat == 2 && m.duree) ? (int)((uint64_t)musiquePosition(m) * 1000 / m.duree) : 0;
+  if (lv_arc_get_value(anneauTemps) != temps) lv_arc_set_value(anneauTemps, temps);
   if (etatAffiche != etat || affiche.vol != m.vol) {
-    lv_arc_set_value(anneauVol, etat == 2 ? m.vol * 10 : 0);
     if (etat == 2) lv_label_set_text_fmt(lVol, LV_SYMBOL_VOLUME_MAX "  %u", m.vol);
     else           lv_label_set_text(lVol, LV_SYMBOL_VOLUME_MAX);
   }
@@ -168,13 +170,13 @@ void musiqueCreate(lv_obj_t *contenu) {
   lv_obj_set_style_radius(fond, uiPx(18), 0);
   lv_obj_set_style_bg_opa(fond, LV_OPA_COVER, 0);
   lv_obj_set_style_bg_color(fond, lv_color_hex(COUL_CARTE), 0);
-  lv_obj_set_style_pad_all(fond, uiPx(paysage ? 10 : 8), 0);
+  lv_obj_set_style_pad_all(fond, uiPx(8), 0);
   lv_obj_set_style_pad_hor(fond, uiPx(paysage ? 10 : 4), 0);
   lv_obj_set_style_pad_gap(fond, uiPx(paysage ? 12 : 4), 0);
   lv_obj_set_flex_align(fond, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
   // ---- Pochette (ou une note sur l'accent), coins arrondis ----
-  int32_t cote = uiPx(paysage ? 110 : 104);
+  int32_t cote = uiPx(paysage ? 108 : 104);
   cadre = creerZone(fond, LV_FLEX_FLOW_ROW);
   lv_obj_set_size(cadre, cote, cote);
   lv_obj_set_style_radius(cadre, uiPx(14), 0);
@@ -210,7 +212,7 @@ void musiqueCreate(lv_obj_t *contenu) {
   lv_obj_t *col = creerZone(fond, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_size(col, paysage ? 0 : lv_pct(100), LV_SIZE_CONTENT);
   if (paysage) lv_obj_set_flex_grow(col, 1);
-  lv_obj_set_style_pad_row(col, uiPx(2), 0);
+  lv_obj_set_style_pad_row(col, uiPx(paysage ? 0 : 2), 0);
   lv_obj_set_flex_align(col, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
 
   lTitre   = creerTexte(col, g.titre, COUL_TEXTE);
@@ -228,16 +230,16 @@ void musiqueCreate(lv_obj_t *contenu) {
   lv_obj_t *transport = creerZone(col, LV_FLEX_FLOW_ROW);
   lv_obj_set_size(transport, lv_pct(100), LV_SIZE_CONTENT);
   lv_obj_set_flex_align(transport, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_top(transport, uiPx(6), 0);
+  lv_obj_set_style_pad_top(transport, uiPx(paysage ? 2 : 6), 0);
   creerBouton(transport, LV_SYMBOL_PREV, uiPx(36), MUS_PRECEDENT, false);
 
   lv_obj_t *dedans;
-  anneauVol = creerAnneau(transport, uiPx(paysage ? 62 : 66), &dedans);
+  anneauTemps = creerAnneau(transport, uiPx(paysage ? 58 : 66), &dedans);
   lv_obj_delete(dedans);
-  lv_obj_set_style_arc_width(anneauVol, uiPx(4), LV_PART_MAIN);
-  lv_obj_set_style_arc_width(anneauVol, uiPx(4), LV_PART_INDICATOR);
-  lv_obj_set_style_arc_color(anneauVol, lv_color_mix(lv_color_white(), lv_color_hex(COUL_FOND), 40), LV_PART_MAIN);
-  lv_obj_t *lecture = creerBouton(anneauVol, LV_SYMBOL_PLAY, uiPx(paysage ? 46 : 50), MUS_LECTURE, true);
+  lv_obj_set_style_arc_width(anneauTemps, uiPx(4), LV_PART_MAIN);
+  lv_obj_set_style_arc_width(anneauTemps, uiPx(4), LV_PART_INDICATOR);
+  lv_obj_set_style_arc_color(anneauTemps, lv_color_mix(lv_color_white(), lv_color_hex(COUL_FOND), 40), LV_PART_MAIN);
+  lv_obj_t *lecture = creerBouton(anneauTemps, LV_SYMBOL_PLAY, uiPx(paysage ? 44 : 50), MUS_LECTURE, true);
   lv_obj_center(lecture);
   icoLecture = lv_obj_get_child(lecture, 0);
 
@@ -247,11 +249,11 @@ void musiqueCreate(lv_obj_t *contenu) {
   lv_obj_t *volume = creerZone(col, LV_FLEX_FLOW_ROW);
   lv_obj_set_size(volume, lv_pct(100), LV_SIZE_CONTENT);
   lv_obj_set_flex_align(volume, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  creerBouton(volume, LV_SYMBOL_MINUS, uiPx(34), MUS_VOL_MOINS, false);
+  creerBouton(volume, LV_SYMBOL_MINUS, uiPx(paysage ? 30 : 34), MUS_VOL_MOINS, false);
   lVol = creerTexte(volume, g.mini, COUL_TEXTE_2);
   lv_obj_set_width(lVol, uiPx(44));
   lv_obj_set_style_text_align(lVol, LV_TEXT_ALIGN_CENTER, 0);
-  creerBouton(volume, LV_SYMBOL_PLUS, uiPx(34), MUS_VOL_PLUS, false);
+  creerBouton(volume, LV_SYMBOL_PLUS, uiPx(paysage ? 30 : 34), MUS_VOL_PLUS, false);
 
   lv_group_focus_obj(lecture);
   etatAffiche = -1;

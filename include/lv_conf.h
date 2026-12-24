@@ -16,7 +16,7 @@
 #define LV_FONT_CUSTOM_DECLARE  LV_FONT_DECLARE(silky_12) LV_FONT_DECLARE(silky_14) \
                                 LV_FONT_DECLARE(silky_20) LV_FONT_DECLARE(silky_28) LV_FONT_DECLARE(silky_48) \
                                 LV_FONT_DECLARE(silky_chiffres_96) LV_FONT_DECLARE(silky_chiffres_64) \
-                                LV_FONT_DECLARE(silky_chiffres_52) LV_FONT_DECLARE(silky_chiffres_40)
+                                LV_FONT_DECLARE(silky_chiffres_52) LV_FONT_DECLARE(silky_chiffres_40) LV_FONT_DECLARE(silky_chiffres_32)
 #define LV_FONT_DEFAULT         &silky_14
 
 #define LV_USE_LOG            0

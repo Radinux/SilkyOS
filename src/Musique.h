@@ -10,6 +10,9 @@ struct EtatMusique {
   bool     present;                       // Le téléphone a une musique (en lecture ou en pause)
   bool     lecture;
   uint8_t  vol;                           // 0..100
+  uint32_t pos;                           // Position du morceau (ms) au moment recu (millis())
+  uint32_t duree;                         // Durée du morceau (ms), 0 : inconnue
+  uint32_t recu;
   char     app[24];
   char     titre[64];
   char     artiste[48];
@@ -22,6 +25,7 @@ static const size_t MUSIQUE_POCHETTE_MAX  = 24 * 1024;
 bool musiquePochette(uint32_t &version, uint8_t *dest, size_t max, size_t &taille);
 
 void musiqueEtat(EtatMusique &e);         // Copie de l'état reçu (n'importe quelle tâche)
+uint32_t musiquePosition(const EtatMusique &e);   // Position actuelle (ms), avancée pendant la lecture
 void musiqueCommande(MusiqueCmd c);       // Envoyée au téléphone par la tâche Bluetooth
 
 #endif

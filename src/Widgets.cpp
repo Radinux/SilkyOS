@@ -203,6 +203,32 @@ lv_obj_t *creerDropdown(lv_obj_t *parent, const char *nom,
   lv_obj_set_style_pad_hor(dd, uiPx(6), 0);
   lv_obj_set_style_pad_ver(dd, uiPx(4), 0);
 
+  // La liste qui s'ouvre : une carte arrondie et ombrée, choix en pilule d'accent, texte noir
+  lv_obj_t *liste = lv_dropdown_get_list(dd);
+  lv_obj_set_style_bg_color(liste, lv_color_hex(COUL_CARTE), 0);
+  lv_obj_set_style_bg_opa(liste, LV_OPA_COVER, 0);
+  lv_obj_set_style_border_width(liste, 1, 0);
+  lv_obj_set_style_border_color(liste, lv_color_hex(COUL_CARTE_FOCUS), 0);
+  lv_obj_set_style_radius(liste, uiPx(16), 0);
+  lv_obj_set_style_shadow_width(liste, uiPx(18), 0);
+  lv_obj_set_style_shadow_color(liste, lv_color_black(), 0);
+  lv_obj_set_style_shadow_opa(liste, LV_OPA_70, 0);
+  lv_obj_set_style_pad_hor(liste, uiPx(12), 0);
+  lv_obj_set_style_pad_ver(liste, uiPx(8), 0);
+  lv_obj_set_style_text_line_space(liste, uiPx(12), 0);
+  lv_obj_set_style_text_color(liste, lv_color_hex(COUL_TEXTE), 0);
+  lv_obj_set_style_text_line_space(liste, uiPx(12), LV_PART_SELECTED);
+  lv_obj_set_style_radius(liste, LV_RADIUS_CIRCLE, LV_PART_SELECTED);
+  lv_obj_set_style_text_color(liste, lv_color_black(), LV_PART_SELECTED);
+  lv_obj_set_style_text_color(liste, lv_color_black(), LV_PART_SELECTED | LV_STATE_CHECKED);
+  lv_obj_set_style_text_color(liste, lv_color_black(), LV_PART_SELECTED | LV_STATE_PRESSED);
+  lv_obj_set_style_bg_color(liste, lv_color_hex(COUL_ACCENT), LV_PART_SELECTED | LV_STATE_CHECKED);
+  lv_obj_set_style_bg_color(liste, lv_color_hex(COUL_ACCENT), LV_PART_SELECTED | LV_STATE_PRESSED);
+  lv_obj_set_scrollbar_mode(liste, LV_SCROLLBAR_MODE_OFF);
+  // Assez large pour un choix bien aéré dans sa pilule
+  int32_t largeurListe = largeurMax(ligne, options, uiGabarit().texte) + 2 * uiPx(12) + 2;
+  lv_obj_set_width(liste, largeurListe > lv_obj_get_width(dd) ? largeurListe : lv_obj_get_width(dd));
+
   // Notre label, parfaitement centré, en couleur d'accent
   lv_obj_t *valeur = lv_label_create(dd);
   lv_obj_set_style_text_color(valeur, lv_color_hex(COUL_ACCENT), 0);

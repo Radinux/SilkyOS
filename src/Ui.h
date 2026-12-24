@@ -39,7 +39,7 @@ struct Gabarit {
   const lv_font_t *chiffres;      // Heure de l'horloge           (96, "0123456789:-" seulement)
   const lv_font_t *chiffresMoyens;// Température                  (64)
   const lv_font_t *chiffresPetits;// Minuteur, veille             (52)
-  const lv_font_t *chiffresAnneau;// Dans un anneau (chrono...)   (40)
+  const lv_font_t *chiffresAnneau;// Dans un anneau (chrono...)   (40, 32 en paysage)
 };
 const Gabarit &uiGabarit();       // Recalculé tout seul quand la résolution change
 int32_t uiPx(int32_t v);          // v pixels "de référence" → pixels réels

@@ -116,7 +116,7 @@ void chronoCreate(lv_obj_t *contenu) {
   // --- Gauche : l'anneau des secondes, le temps au centre ---
   lv_obj_t *cadran = creerCadran(gauche);
   lv_obj_t *dedans;
-  barreSec = creerAnneau(cadran, uiPx(uiPaysage() ? 126 : 150), &dedans);
+  barreSec = creerAnneau(cadran, uiPx(uiPaysage() ? 130 : 150), &dedans);
 
   labelTemps = lv_label_create(dedans);
   lv_obj_set_style_text_font(labelTemps, uiGabarit().chiffresAnneau, 0);

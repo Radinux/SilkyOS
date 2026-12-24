@@ -52,6 +52,8 @@ class EcouteNotifs : NotificationListenerService() {
     @Volatile private var lien: LienBle? = null       // La connexion longue, quand elle est établie
     private var tacheLien: Job? = null
     @Volatile private var dernierEtat = ""
+    @Volatile private var posEnvoyee = 0L             // Position envoyée à Silky (ms), et quand
+    @Volatile private var posEnvoyeeA = 0L
     @Volatile private var clePochette = ""
 
     // ---------------------------------------------------------------- Notifications
@@ -198,7 +200,14 @@ class EcouteNotifs : NotificationListenerService() {
         it == PlaybackState.STATE_PLAYING || it == PlaybackState.STATE_BUFFERING
     }
 
-    private fun etatMusique(): String {
+    /** Position actuelle du morceau (ms) : la dernière connue, avancée du temps écoulé en lecture. */
+    private fun position(): Long {
+        val s = controleur?.playbackState ?: return 0
+        if (s.state != PlaybackState.STATE_PLAYING || s.lastPositionUpdateTime <= 0) return s.position.coerceAtLeast(0)
+        return (s.position + (SystemClock.elapsedRealtime() - s.lastPositionUpdateTime) * s.playbackSpeed).toLong().coerceAtLeast(0)
+    }
+
+    private fun etatMusique(pos: Long = 0): String {
         val c = controleur ?: return Protocole.musique(null)
         val m = c.metadata
         val info = c.playbackInfo
@@ -210,6 +219,8 @@ class EcouteNotifs : NotificationListenerService() {
             artiste = (m?.getString(MediaMetadata.METADATA_KEY_ARTIST)
                 ?: m?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)).orEmpty(),
             vol = vol,
+            pos = pos,
+            duree = m?.getLong(MediaMetadata.METADATA_KEY_DURATION)?.coerceAtLeast(0) ?: 0,
         )
     }
 
@@ -222,9 +233,16 @@ class EcouteNotifs : NotificationListenerService() {
 
     private fun envoyerEtat(force: Boolean = false) {
         val l = lien ?: return
-        val etat = etatMusique()
-        if (!force && etat == dernierEtat) return
-        dernierEtat = etat
+        // Comparé sans la position (elle change tout le temps) ; renvoyé aussi si elle saute
+        // (avance rapide, retour) : Silky la fait avancer tout seul pendant la lecture
+        val cle = etatMusique()
+        val pos = position()
+        val attendue = posEnvoyee + (if (enLecture()) SystemClock.elapsedRealtime() - posEnvoyeeA else 0)
+        if (!force && cle == dernierEtat && kotlin.math.abs(pos - attendue) < 2_000) return
+        dernierEtat = cle
+        posEnvoyee = pos
+        posEnvoyeeA = SystemClock.elapsedRealtime()
+        val etat = etatMusique(pos)
         Log.d(TAG, "etat -> $etat")
         portee.launch { gatt.withLock { runCatching { if (l.connecte) l.envoyer(etat) }.onFailure { Log.w(TAG, "envoi etat", it) } } }
     }
