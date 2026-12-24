@@ -4,6 +4,7 @@
 #include "Diag.h"
 #include "Lvgl.h"
 #include "Radio.h"
+#include "Battery.h"
 
 const char *diagRaisonReset() {
   switch (esp_reset_reason()) {
@@ -46,6 +47,9 @@ void diagSerie() {
       case 'n': notifExemple();                       break;
       case 'f': radioDiagnostic();                    break;
       case 'b': radioBrouillage();                    break;
+      case 'v': batteryDiagnostic();                  break;
+      case 'h': batteryHistorique();                  break;
+      case 'p': lvglPerf();                           break;
     }
   }
 }

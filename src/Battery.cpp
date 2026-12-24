@@ -1,9 +1,21 @@
+#include <WiFi.h>
 #include "Battery.h"
+#include "Radio.h"
 
-// ---------- Matériel (repris du firmware ATS Mini) ----------
+// ---------- Matériel ----------
 #define VBAT_MON         4        // GPIO4 = ADC1 : compatible avec le WiFi
-#define BATT_ADC_FACTOR  1.702f   // Brut → mV, pont diviseur inclus (calibré par l'équipe ATS)
-#define SEUIL_USB        4.30f    // Au-delà, on lit l'USB (~4,65 V), pas la batterie
+#define RAPPORT_PONT     2.062f   // mV à la broche (calibrés par l'eFuse) → mV batterie : pont diviseur, recalé au multimètre (4,14 V)
+// ---------- Détection de l'USB ----------
+// Aucune broche ne signale l'USB (TP4056 seul) : GPIO4 lit ~4,2 à 4,55 V sur USB, la batterie
+// jamais plus de 4,2 V. Brancher ou débrancher fait sauter la mesure d'environ 450 mV.
+#define SEUIL_USB        4.25f    // Au-delà : forcément l'USB
+#define PLANCHER_USB     4.15f    // En dessous, plus d'USB possible
+#define SAUT_USB         0.15f    // Saut brusque (en 1 s) que la consommation ne peut pas expliquer
+
+// ---------- Compensation de la charge ----------
+// La tension chute sous la consommation (résistance interne + protection + fils) :
+// on estime le courant d'après ce qui est allumé, et on remonte à la tension à vide.
+#define R_INTERNE_MOHM   200      // LiPo 1000 mAh, circuit de protection et fils compris
 
 // ---------- Réglages de la mesure ----------
 #define NB_ECHANTILLONS  32       // Moyenne sur 32 lectures pour gommer le bruit de l'ADC
@@ -14,34 +26,83 @@
 #define BAISSE_CONFIRMEE 25       // Baisse maintenue 25 mesures (5 s) avant de descendre d'1 %
 #define HAUSSE_FRANCHE   5        // On ne remonte que pour +5 % d'un coup (après une recharge...)
 
-// ---------- Courbe de décharge LiPo (V → %) ----------
-// Calée sur les seuils ATS : 3,68 / 3,78 / 3,88 V = 25 / 50 / 75 %
+// ---------- Courbe LiPo à vide (V → %) ----------
+// Courbe type d'une LiPo au repos ; 0 % calé là où la 3,3 V de l'ATS décroche.
 struct PointCourbe { float volts; int pct; };
 
 static const PointCourbe courbe[] = {
-  { 3.30f,   0 },
-  { 3.50f,  10 },
-  { 3.68f,  25 },
-  { 3.78f,  50 },
-  { 3.88f,  75 },
-  { 4.05f,  95 },
-  { 4.15f, 100 },
+  { 3.50f,   0 },
+  { 3.61f,   5 },
+  { 3.69f,  10 },
+  { 3.73f,  20 },
+  { 3.77f,  30 },
+  { 3.80f,  40 },
+  { 3.84f,  50 },
+  { 3.87f,  60 },
+  { 3.95f,  70 },
+  { 4.02f,  80 },
+  { 4.08f,  85 },
+  { 4.11f,  90 },
+  { 4.15f,  95 },
+  { 4.19f, 100 },
 };
 static const int NB_POINTS = sizeof(courbe) / sizeof(courbe[0]);
 
 // ---------- État ----------
-static float    volts        = 0;     // Tension lissée
+static float    volts        = 0;     // Tension lissée, mesurée aux bornes
+static float    vVide        = 0;     // Tension lissée, ramenée à vide (sert au %)
 static uint32_t derniereMes  = 0;
 static int      pctAffiche   = -1;    // -1 = pas encore figé
 static uint32_t finUsb       = 0;     // Instant du débranchement USB
 static int      compteBaisse = 0;
 
+// Historique brut (2 min) pour mettre au point la détection de l'USB
+#define NB_HISTO 600
+static uint16_t histo[NB_HISTO];
+static uint16_t posHisto = 0;
+static uint16_t nbMesures = 0;
+static bool     usb = false;
+static uint8_t  sousPlancher = 0;
+
+// Moyenne (V) de n mesures, en partant de `recul` mesures en arrière
+static float moyenneHisto(int recul, int n) {
+  uint32_t s = 0;
+  for (int i = 0; i < n; i++) s += histo[(posHisto + NB_HISTO - 1 - recul - i) % NB_HISTO];
+  return s / (float)n / 1000.0f;
+}
+
+// USB branché ? Hôte USB vu par la puce, tension impossible pour une batterie, ou saut brusque
+static bool detecterUsb(float v) {
+  if (HWCDC::isPlugged() || v >= SEUIL_USB) { sousPlancher = 0; return true; }
+  if (nbMesures >= 15) {                     // Moyenne de la dernière seconde contre celle d'il y a 2 s
+    float saut = moyenneHisto(0, 5) - moyenneHisto(10, 5);
+    if (saut >= SAUT_USB)  return true;
+    if (saut <= -SAUT_USB) return false;
+  }
+  if (usb && v < PLANCHER_USB) {             // Débranchement raté : on finit par le voir
+    if (++sousPlancher >= 25) { sousPlancher = 0; return false; }
+  } else sousPlancher = 0;
+  return usb;
+}
+
 // ---------- Outils ----------
 static float mesurer() {
   uint32_t somme = 0;
-  for (int i = 0; i < NB_ECHANTILLONS; i++) somme += analogRead(VBAT_MON);
-  return (float)somme / NB_ECHANTILLONS * BATT_ADC_FACTOR / 1000.0f;
+  for (int i = 0; i < NB_ECHANTILLONS; i++) somme += analogReadMilliVolts(VBAT_MON);
+  return (float)somme / NB_ECHANTILLONS * RAPPORT_PONT / 1000.0f;
 }
+
+// Courant tiré de la batterie (mA), estimé d'après ce qui est allumé
+static int courantEstime() {
+  uint32_t cpu = getCpuFrequencyMhz();
+  int i = cpu >= 240 ? 104 : cpu >= 160 ? 94 : 84;        // ESP32-S3, PSRAM, BLE, écran : recalé sur l'AOD (≈ 90 mA mesurés)
+  i += ledcRead(0) * 40 / 255;                              // Rétroéclairage
+  if (radioEstAllumee()) i += 25 + 15 + radioVolume() / 2;  // SI4732, ampli
+  if (WiFi.getMode() != WIFI_MODE_NULL) i += 90;
+  return i;
+}
+
+static float aVide(float v) { return v + courantEstime() * R_INTERNE_MOHM / 1e6f; }
 
 // Interpolation linéaire sur la courbe de décharge
 static int pourcentageDe(float v) {
@@ -61,8 +122,27 @@ static int pourcentageDe(float v) {
 // ---------- API ----------
 void batteryInit() {
   volts = mesurer();
+  vVide = aVide(volts);
   derniereMes = millis();
-  if (volts <= SEUIL_USB) pctAffiche = pourcentageDe(volts);   // Au boot : valeur directe
+  usb = HWCDC::isPlugged() || volts >= SEUIL_USB;
+  if (!usb) pctAffiche = pourcentageDe(vVide);                  // Au boot : valeur directe
+}
+
+void batteryHistorique() {
+  Serial.printf("[Batterie] %d mesures (200 ms), de la plus ancienne a la plus recente, en mV :\n", NB_HISTO);
+  for (int i = 0; i < NB_HISTO; i++) {
+    Serial.printf("%u%c", histo[(posHisto + i) % NB_HISTO], (i % 20 == 19) ? '\n' : ' ');
+  }
+}
+
+void batteryDiagnostic() {
+  uint32_t brut = 0, mv = 0;
+  for (int i = 0; i < NB_ECHANTILLONS; i++) { brut += analogRead(VBAT_MON); mv += analogReadMilliVolts(VBAT_MON); }
+  brut /= NB_ECHANTILLONS; mv /= NB_ECHANTILLONS;
+  Serial.printf("[Batterie] brut %u, broche %u mV, ancien calcul %.3f V, nouveau %.3f V\n",
+                brut, mv, brut * 1.702f / 1000, mv * RAPPORT_PONT / 1000);
+  Serial.printf("[Batterie] courant estime %d mA, a vide %.3f V, %d %%%s\n",
+                courantEstime(), vVide, batteryPercent(), batteryOnUsb() ? " (USB)" : "");
 }
 
 void batteryTick() {
@@ -70,12 +150,16 @@ void batteryTick() {
   derniereMes = millis();
 
   float v = mesurer();
-  bool usbAvant = (volts > SEUIL_USB);
-  bool usbMaint = (v > SEUIL_USB);
+  histo[posHisto] = (uint16_t)(v * 1000);
+  posHisto = (posHisto + 1) % NB_HISTO;
+  if (nbMesures < NB_HISTO) nbMesures++;
+  bool usbAvant = usb;
+  bool usbMaint = usb = detecterUsb(v);
 
   if (usbAvant != usbMaint) {
     // Branchement ou débranchement : on suit immédiatement
     volts = v;
+    vVide = aVide(v);
     if (!usbMaint) {                 // On vient de débrancher
       finUsb = millis();
       pctAffiche = -1;               // On attendra que la tension se stabilise
@@ -85,9 +169,10 @@ void batteryTick() {
   }
 
   volts += ALPHA * (v - volts);      // Lissage exponentiel
+  vVide += ALPHA * (aVide(v) - vVide);
   if (usbMaint) return;              // Sur USB, le niveau batterie n'est pas lisible
 
-  int mesure = pourcentageDe(volts);
+  int mesure = pourcentageDe(vVide);
 
   // Pas encore de valeur figée : on attend la fin de la stabilisation
   if (pctAffiche < 0) {
@@ -115,9 +200,9 @@ void batteryTick() {
 
 float batteryVolts() { return volts; }
 
-bool batteryOnUsb() { return volts > SEUIL_USB; }
+bool batteryOnUsb() { return usb; }
 
 int batteryPercent() {
   // Pendant la stabilisation, on donne quand même une estimation
-  return pctAffiche >= 0 ? pctAffiche : pourcentageDe(volts);
+  return pctAffiche >= 0 ? pctAffiche : pourcentageDe(vVide);
 }

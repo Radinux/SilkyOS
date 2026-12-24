@@ -133,7 +133,11 @@ static void majBatterie() {
   uint32_t c = usb ? COUL_VERT : p < 15 ? COUL_ROUGE : p < 30 ? COUL_ATTENTION : COUL_VERT;
   lv_arc_set_value(anneauBatt, p * 10);
   lv_obj_set_style_arc_color(anneauBatt, lv_color_hex(c), LV_PART_INDICATOR);
-  if (usb) lv_label_set_text(labelPct, "USB");
+  // En charge : l'éclair (les chiffres fins n'ont pas les symboles, il prend la grande police)
+  const Gabarit &g = uiGabarit();
+  lv_obj_set_style_text_font(labelPct, usb ? g.grande : g.chiffresAnneau, 0);
+  lv_obj_set_style_text_color(labelPct, lv_color_hex(usb ? COUL_VERT : COUL_TEXTE), 0);
+  if (usb) lv_label_set_text(labelPct, LV_SYMBOL_CHARGE);
   else     lv_label_set_text_fmt(labelPct, "%d", p);
   lv_label_set_text_fmt(labelTension, usb ? "%d.%02d V" : "%%  %d.%02d V", mv / 1000, (mv % 1000) / 10);
 }

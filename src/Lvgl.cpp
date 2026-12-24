@@ -7,8 +7,9 @@
 #include "Button.h"
 #include "Lvgl.h"
 #include "Theme.h"
+#include "Storage.h"
 
-static const int LIGNES_BUFFER = 40;     // LVGL rend l'écran par bandes de 40 lignes
+static const int LIGNES_BUFFER = 80;     // Bandes de 80 lignes (150 en portrait) : 120 laissait trop peu de RAM au WiFi
 static lv_display_t *disp   = nullptr;
 static lv_group_t   *groupe = nullptr;
 
@@ -19,15 +20,89 @@ static uint32_t tickMillis() { return millis(); }
 // à l'écran est aussi recopiée dans une image entière, en PSRAM
 static uint16_t *imageCapture = nullptr;
 
+// La dalle ne tourne pas. Réglage 0 = portrait habituel (dalle vue à 180°) : miroir
+// horizontal par la dalle + lignes rangées à l'envers ici, sans calcul. 1 et 3 = paysages,
+// quart de tour calculé par LVGL. 2 = portrait retourné, la dalle telle quelle.
+struct Orientation { lv_display_rotation_t rotation; bool miroir; };
+static const Orientation ORIENTATIONS[4] = {
+  { LV_DISPLAY_ROTATION_0,   true  },
+  { LV_DISPLAY_ROTATION_90,  false },
+  { LV_DISPLAY_ROTATION_0,   false },
+  { LV_DISPLAY_ROTATION_270, false },
+};
+static bool lignesInversees = false;
+
+static void appliquerOrientation(uint8_t rotation) {
+  const Orientation &o = ORIENTATIONS[rotation & 3];
+  displaySetMiroir(o.miroir);
+  lignesInversees = o.miroir;
+  lv_display_set_rotation(disp, o.rotation);
+}
+
+// Anti-tearing : LVGL rend par bandes, mais les bandes ne partent plus une à une vers la dalle
+// (elle se rafraîchit pendant ce temps : image en escalier). Elles s'assemblent dans une image
+// complète en PSRAM, dans le sens de la dalle, puis les lignes modifiées partent d'un seul coup,
+// au moment où le balayage n'est pas sur elles : l'écriture (~17 µs/ligne) va plus vite que
+// lui (~49 µs/ligne) et dans le même sens, elle ne le croise donc jamais.
+static uint16_t *ombre = nullptr;
+static int32_t   ombreW = 0, ombreH = 0, sale1 = INT32_MAX, sale2 = -1;
+
+// Mesure (diag p) : temps de rendu, d'attente du balayage et d'envoi, cumulés
+static uint32_t debutImage, cumRendu, cumAttente, cumEnvoi, nbImages, cumLignes;
+static int lMin = 9999, lMax = -1, nbLect;
+static uint32_t cumCopie;
+static void debutRendu(lv_event_t *) { debutImage = micros(); }
+
+
 static void flushCb(lv_display_t *d, const lv_area_t *area, uint8_t *px) {
   int32_t w = lv_area_get_width(area), h = lv_area_get_height(area);
-  if (imageCapture) {
+  if (imageCapture) {                // La capture garde l'image telle que LVGL la voit
     int32_t largeur = lv_display_get_horizontal_resolution(d);
     for (int32_t y = 0; y < h; y++) {
       memcpy(imageCapture + (area->y1 + y) * largeur + area->x1, px + y * w * 2, w * 2);
     }
   }
-  displayFlush(area->x1, area->y1, w, h, (uint16_t *)px);
+  lv_display_rotation_t rot = lv_display_get_rotation(d);
+  lv_area_t a = *area;               // Zone dans le repère de la dalle
+  if (rot != LV_DISPLAY_ROTATION_0) lv_display_rotate_area(d, &a);
+  if (lignesInversees) { int32_t y1 = a.y1; a.y1 = ombreH - 1 - a.y2; a.y2 = ombreH - 1 - y1; }
+
+  if (!ombre) {                      // Pas de PSRAM : envoi direct, comme avant
+    displayFlush(a.x1, a.y1, lv_area_get_width(&a), lv_area_get_height(&a), (uint16_t *)px);
+    lv_display_flush_ready(d);
+    return;
+  }
+  uint32_t tc = micros();
+  uint16_t *dest = ombre + a.y1 * ombreW + a.x1;
+  if (rot != LV_DISPLAY_ROTATION_0) {
+    lv_draw_sw_rotate(px, dest, w, h, w * 2, ombreW * 2, rot, LV_COLOR_FORMAT_RGB565);
+  } else if (lignesInversees) {      // Dernière ligne de la bande en haut de la zone
+    for (int32_t y = 0; y < h; y++) memcpy(dest + (h - 1 - y) * ombreW, px + y * w * 2, w * 2);
+  } else {
+    for (int32_t y = 0; y < h; y++) memcpy(dest + y * ombreW, px + y * w * 2, w * 2);
+  }
+  cumCopie += micros() - tc;
+  sale1 = min(sale1, (int32_t)a.y1);
+  sale2 = max(sale2, (int32_t)a.y2);
+
+  if (lv_display_flush_is_last(d)) { // Fin du rendu : les lignes touchées, en une rafale
+    uint32_t t0 = micros();          // Attend que le balayage sorte de la zone (≤ 1 image)
+    // On peut partir dès que le balayage est avant la zone, ou assez loin dedans pour que
+    // l'écriture, plus rapide, ne le rattrape pas avant la fin : ~60 % de la zone, + marge.
+    int32_t seuil = sale1 + (sale2 - sale1 + 1) * 2 / 3 + 6;
+    while (micros() - t0 < 20000) {
+      int l = displayLigneBalayage();
+      lMin = min(lMin, l); lMax = max(lMax, l); nbLect++;
+      if (l < sale1 || l > seuil) break;
+    }
+    uint32_t t1 = micros();
+    displayFlush(0, sale1, ombreW, sale2 - sale1 + 1, ombre + sale1 * ombreW);
+    uint32_t t2 = micros();
+    cumRendu += t0 - debutImage; cumAttente += t1 - t0; cumEnvoi += t2 - t1;
+    cumLignes += sale2 - sale1 + 1; nbImages++;
+    sale1 = INT32_MAX;
+    sale2 = -1;
+  }
   lv_display_flush_ready(d);
 }
 
@@ -242,6 +317,7 @@ void lvglInit() {
 
   disp = lv_display_create(w, h);
   lv_display_set_flush_cb(disp, flushCb);
+  lv_display_add_event_cb(disp, debutRendu, LV_EVENT_REFR_START, nullptr);
 
   // Buffer dimensionné sur le plus grand côté : valable en portrait ET en paysage
   int32_t cote  = (w > h) ? w : h;
@@ -249,6 +325,10 @@ void lvglInit() {
   // Un seul tampon, envoi bloquant : l'envoi en DMA (deux tampons) figeait Silky
   void *buf = heap_caps_malloc(taille, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
   lv_display_set_buffers(disp, buf, nullptr, taille, LV_DISPLAY_RENDER_MODE_PARTIAL);
+  ombreW = w;
+  ombreH = h;
+  ombre = (uint16_t *)heap_caps_calloc(w * h, 2, MALLOC_CAP_SPIRAM);
+  appliquerOrientation(reglages.rotation);
 
   themeInit();          // Palette sauvegardée + styles maison
 
@@ -267,9 +347,8 @@ void lvglInit() {
 
 // ---------- API ----------
 void lvglSetRotation(uint8_t rotation) {
-  displaySetRotation(rotation);                                      // L'écran tourne...
-  lv_display_set_resolution(disp, displayWidth(), displayHeight());  // ...LVGL réorganise
-  themeAdapter();                                                    // Marges et police du thème
+  appliquerOrientation(rotation);    // Dalle (miroir) + LVGL (quart de tour), voir plus haut
+  themeAdapter();                    // Marges et police du thème
 }
 
 bool     lvglPopRetour()    { bool e = evtRetour; evtRetour = false; return e; }
@@ -314,6 +393,19 @@ void lvglSimuler(int32_t crans, bool clic, bool retour, bool menu) {
 // Redessine tout l'écran en recopiant chaque bande, puis envoie l'image (RGB565) en hexadécimal :
 // "CAPTURE largeur hauteur", des lignes "@@..." de 512 octets, puis "FIN CAPTURE".
 // Chaque ligne part d'un seul Serial.write : les messages des autres tâches ne la coupent pas.
+void lvglPerf() {
+  if (nbImages) Serial.printf("[Perf] %lu images, rendu %lu us, attente %lu us, envoi %lu us, %lu lignes\n",
+    (unsigned long)nbImages, (unsigned long)(cumRendu / nbImages), (unsigned long)(cumAttente / nbImages),
+    (unsigned long)(cumEnvoi / nbImages), (unsigned long)(cumLignes / nbImages));
+  Serial.printf("[Perf] RAM interne libre %u, plus grand bloc %u\n",
+                heap_caps_get_free_size(MALLOC_CAP_INTERNAL), heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+  Serial.printf("[Perf] lignes lues %d..%d, %d lectures, copie %lu us/image\n", lMin, lMax, nbLect,
+                (unsigned long)(nbImages ? cumCopie / nbImages : 0));
+  cumCopie = 0;
+  lMin = 9999; lMax = -1; nbLect = 0;
+  cumRendu = cumAttente = cumEnvoi = nbImages = cumLignes = 0;
+}
+
 void lvglEnvoyerCapture() {
   int32_t w = lv_display_get_horizontal_resolution(disp);
   int32_t h = lv_display_get_vertical_resolution(disp);
