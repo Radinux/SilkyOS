@@ -361,7 +361,7 @@ lv_obj_t *creerRangeeBoutons(lv_obj_t *parent) {
   lv_obj_set_size(r, lv_pct(100), LV_SIZE_CONTENT);
   lv_obj_set_style_pad_ver(r, uiPx(6), 0);          // Place pour l'anneau de sélection
   // Bien séparés (pas de mauvais clic) ; en paysage la colonne de droite est étroite
-  lv_obj_set_style_pad_column(r, uiPx(uiPaysage() ? 10 : 26), 0);
+  lv_obj_set_style_pad_column(r, uiPx(uiPaysage() ? 8 : 26), 0);
   lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
   lv_obj_set_flex_align(r, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
@@ -383,7 +383,7 @@ void boutonRondSet(lv_obj_t *btn, const char *texte, uint32_t couleur) {
 }
 
 lv_obj_t *creerBoutonRond(lv_obj_t *parent, const char *texte, uint32_t couleur, lv_event_cb_t cb) {
-  int32_t d = uiPx(56);
+  int32_t d = uiPx(uiPaysage() ? 50 : 56);         // Paysage : deux boutons et leur anneau tiennent
   lv_obj_t *btn = lv_button_create(parent);
   lv_obj_remove_style_all(btn);                     // Ni ombre ni contour du thème
   lv_obj_set_size(btn, d, d);

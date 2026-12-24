@@ -14,6 +14,7 @@ static lv_obj_t *labelHeure, *labelBatterie, *barreAppui;
 static lv_obj_t *pointNotif;                       // Notifications non lues, à droite de l'heure
 static bool      pointAPlacer = true;
 static lv_obj_t *zoneConnexion, *icoWifi, *icoBt;   // Au centre de la barre, dans les apps
+static lv_obj_t *colonne;                          // Paysage : la barre verticale, éléments répartis
 static bool      connexionVoulue = false;          // false sur le launcher : son logo est au centre
 
 // ---------- Barre d'état (calque supérieur) ----------
@@ -28,7 +29,7 @@ static lv_obj_t *creerLabelEtat(lv_align_t align, int32_t x) {
 static int derniereMinute = -2;                  // Remis à zéro par barresMontrer() (rotation)
 static int dernierAffiche = -2;                  // Batterie ; -1 = USB
 
-int32_t barresLargeur() { return uiPx(30); }
+int32_t barresLargeur() { return uiPx(36); }
 
 // Ne redessine que quand la minute change
 static void majHeure() {
@@ -61,7 +62,7 @@ static void majBatterie() {
   };
   int niveau = affiche >= 90 ? 4 : affiche >= 65 ? 3 : affiche >= 40 ? 2 : affiche >= 15 ? 1 : 0;
 
-  if (uiPaysage()) lv_label_set_text_fmt(labelBatterie, "%s\n%d%%", symboles[niveau], affiche);
+  if (uiPaysage()) lv_label_set_text_fmt(labelBatterie, "%s\n%d", symboles[niveau], affiche);
   else             lv_label_set_text_fmt(labelBatterie, "%d%% %s", affiche, symboles[niveau]);
   lv_obj_set_style_text_color(labelBatterie,
       lv_color_hex(niveau == 0 ? COUL_ROUGE : COUL_TEXTE_2), 0);
@@ -92,8 +93,7 @@ static void majPoint() {
   if (visible && pointAPlacer) {
     pointAPlacer = false;
     lv_obj_update_layout(labelHeure);
-    if (uiPaysage()) lv_obj_align_to(pointNotif, labelHeure, LV_ALIGN_OUT_BOTTOM_MID, 0, uiPx(5));
-    else             lv_obj_align_to(pointNotif, labelHeure, LV_ALIGN_OUT_RIGHT_MID, uiPx(5), 0);
+    if (!uiPaysage()) lv_obj_align_to(pointNotif, labelHeure, LV_ALIGN_OUT_RIGHT_MID, uiPx(5), 0);
   }
 }
 
@@ -159,6 +159,14 @@ void barresCreer() {
   lv_label_set_text(icoBt, LV_SYMBOL_BLUETOOTH);
   lv_obj_set_style_text_color(icoBt, lv_color_hex(0x0A84FF), 0);   // Bleu Bluetooth
 
+  colonne = lv_obj_create(lv_layer_top());
+  lv_obj_remove_style_all(colonne);
+  lv_obj_set_flex_flow(colonne, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(colonne, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_remove_flag(colonne, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_remove_flag(colonne, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_set_hidden(colonne, true);
+
   pointNotif = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(pointNotif);
   lv_obj_set_style_radius(pointNotif, LV_RADIUS_CIRCLE, 0);
@@ -173,36 +181,41 @@ void barresCreer() {
 void barresMontrer() {
   // L'écran a pu tourner depuis la dernière fois : police et marges à sa taille
   bool pay = uiPaysage();
-  lv_obj_set_style_text_font(labelHeure,    uiGabarit().mini, 0);
-  lv_obj_set_style_text_font(labelBatterie, uiGabarit().mini, 0);
+  const Gabarit &g = uiGabarit();
+  // Paysage : une colonne à gauche, heure / point / connexions / batterie répartis sur la hauteur
+  lv_obj_t *dans = pay ? colonne : lv_layer_top();
+  lv_obj_t *elements[] = { labelHeure, pointNotif, zoneConnexion, labelBatterie };
+  for (lv_obj_t *o : elements) lv_obj_set_parent(o, dans);
+  lv_obj_set_size(colonne, barresLargeur(), lv_pct(100));
+  lv_obj_set_style_pad_ver(colonne, uiPx(6), 0);
+  lv_obj_set_hidden(colonne, !pay);
+  lv_obj_set_style_text_font(labelHeure,    pay ? g.titre : g.mini, 0);
+  lv_obj_set_style_text_font(labelBatterie, pay ? g.texte : g.mini, 0);
   lv_obj_t *etiquettes[] = { labelHeure, labelBatterie };
   for (lv_obj_t *l : etiquettes) {             // Paysage : centrées dans la colonne de gauche
     lv_obj_set_width(l, pay ? barresLargeur() : LV_SIZE_CONTENT);
     lv_obj_set_style_text_align(l, pay ? LV_TEXT_ALIGN_CENTER : LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_set_style_text_line_space(l, pay ? uiPx(1) : 0, 0);
+    lv_obj_set_style_text_line_space(l, pay ? -uiPx(2) : 0, 0);
+    lv_obj_set_style_text_color(l, lv_color_hex(pay && l == labelHeure ? COUL_TEXTE : COUL_TEXTE_2), 0);
   }
-  if (pay) {
-    lv_obj_align(labelHeure,    LV_ALIGN_TOP_LEFT,    0, uiPx(8));
-    lv_obj_align(labelBatterie, LV_ALIGN_BOTTOM_LEFT, 0, -uiPx(10));
-  } else {
+  if (!pay) {
     lv_obj_align(labelHeure,    LV_ALIGN_TOP_LEFT,   uiPx(8),  uiPx(4));
     lv_obj_align(labelBatterie, LV_ALIGN_TOP_RIGHT, -uiPx(8), uiPx(4));
   }
   derniereMinute = -2;                         // Textes refaits au format de l'écran
   dernierAffiche = -2;
   lv_obj_set_height(barreAppui, uiPx(6));
-  lv_obj_set_size(pointNotif, uiPx(7), uiPx(7));
+  lv_obj_set_size(pointNotif, uiPx(pay ? 8 : 7), uiPx(pay ? 8 : 7));
   pointAPlacer = true;
 
-  lv_obj_set_style_text_font(icoWifi, uiGabarit().mini, 0);
-  lv_obj_set_style_text_font(icoBt,   uiGabarit().mini, 0);
+  lv_obj_set_style_text_font(icoWifi, pay ? g.texte : g.mini, 0);
+  lv_obj_set_style_text_font(icoBt,   pay ? g.texte : g.mini, 0);
   lv_obj_set_style_text_color(icoWifi, lv_color_hex(COUL_TEXTE_2), 0);
   lv_obj_set_style_pad_column(zoneConnexion, uiPx(6), 0);
-  lv_obj_set_style_pad_row(zoneConnexion, uiPx(8), 0);
+  lv_obj_set_style_pad_row(zoneConnexion, uiPx(10), 0);
   lv_obj_set_flex_flow(zoneConnexion, pay ? LV_FLEX_FLOW_COLUMN : LV_FLEX_FLOW_ROW);
   lv_obj_set_width(zoneConnexion, pay ? barresLargeur() : LV_SIZE_CONTENT);
-  if (pay) lv_obj_align(zoneConnexion, LV_ALIGN_LEFT_MID, 0, 0);
-  else     lv_obj_align(zoneConnexion, LV_ALIGN_TOP_MID, 0, uiPx(4));
+  if (!pay) lv_obj_align(zoneConnexion, LV_ALIGN_TOP_MID, 0, uiPx(4));
 
   lv_obj_set_hidden(labelHeure,    false);
   lv_obj_set_hidden(labelBatterie, false);

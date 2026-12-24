@@ -39,6 +39,10 @@ static lv_obj_t *rangee(lv_obj_t *parent, int32_t ecart) {
 lv_obj_t *kitBarre(lv_obj_t *contenu, uint32_t couleur, const char *icone,
                    lv_obj_t **score, lv_obj_t **record) {
   const Gabarit &g = uiGabarit();
+  if (g.paysage) {                        // Paysage : marges et écarts serrés, le plateau prend tout
+    lv_obj_set_style_pad_ver(contenu, uiPx(4), 0);
+    lv_obj_set_style_pad_row(contenu, uiPx(4), 0);
+  }
   lv_obj_t *barre = boite(contenu);
   lv_obj_set_size(barre, lv_pct(100), LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(barre, LV_FLEX_FLOW_ROW);
@@ -50,9 +54,9 @@ lv_obj_t *kitBarre(lv_obj_t *contenu, uint32_t couleur, const char *icone,
   lv_obj_set_style_bg_color(pastille, lv_color_hex(couleur), 0);
   lv_obj_set_style_radius(pastille, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_pad_hor(pastille, uiPx(10), 0);
-  lv_obj_set_style_pad_ver(pastille, uiPx(2), 0);
+  lv_obj_set_style_pad_ver(pastille, uiPx(g.paysage ? 1 : 2), 0);
   lv_label_set_text(texte(pastille, g.icone, lv_color_black()), icone);
-  *score = texte(pastille, g.titre, lv_color_black());
+  *score = texte(pastille, g.paysage ? g.texte : g.titre, lv_color_black());   // Paysage : pastille moins haute
   lv_label_set_text(*score, "0");
 
   // Le record : étoile jaune et nombre, plus discret que le score
@@ -66,8 +70,16 @@ lv_obj_t *kitBarre(lv_obj_t *contenu, uint32_t couleur, const char *icone,
 }
 
 int32_t kitHauteurPlateau(lv_obj_t *contenu, lv_obj_t *barre) {
+  // On mesure la place restante avec le moteur de mise en page lui-même : une sonde qui prend
+  // tout l'espace libre sous la barre (flex_grow), comme le fera le plateau. Un calcul à la main
+  // (hauteur du contenu - barre - écart) débordait en paysage.
+  lv_obj_t *sonde = boite(contenu);
+  lv_obj_set_width(sonde, 1);
+  lv_obj_set_flex_grow(sonde, 1);
   lv_obj_update_layout(contenu);
-  return lv_obj_get_content_height(contenu) - lv_obj_get_height(barre) - uiPx(8);
+  int32_t h = lv_obj_get_height(sonde);
+  lv_obj_delete(sonde);
+  return h > uiPx(40) ? h : uiPx(40);
 }
 
 lv_obj_t *kitPlateau(lv_obj_t *contenu, int32_t w, int32_t h, uint32_t fond) {

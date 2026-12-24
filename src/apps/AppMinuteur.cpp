@@ -178,7 +178,7 @@ static void presetCb(lv_event_t *e) {
 // Une case ronde : le nombre en grand, l'unité dessous en accent
 static lv_obj_t *creerPreset(lv_obj_t *parent, uint8_t i) {
   const Gabarit &g = uiGabarit();
-  int32_t d = uiPx(g.paysage ? 48 : 46);           // En paysage : voir la largeur de blocPresets
+  int32_t d = uiPx(g.paysage ? 70 : 46);           // En paysage : voir la largeur de blocPresets
   lv_obj_t *b = lv_button_create(parent);
   lv_obj_remove_style_all(b);
   lv_obj_set_size(b, d, d);
@@ -198,14 +198,14 @@ static lv_obj_t *creerPreset(lv_obj_t *parent, uint8_t i) {
   lv_obj_t *u = lv_label_create(b);
   lv_obj_set_style_text_color(n, lv_color_hex(COUL_TEXTE), 0);
   lv_obj_set_style_text_color(u, lv_color_hex(COUL_ACCENT), 0);
-  lv_obj_set_style_text_font(u, g.mini, 0);
+  lv_obj_set_style_text_font(u, g.paysage ? g.texte : g.mini, 0);
   if (i < NB_PRESETS) {
     uint16_t s = PRESETS[i];
-    lv_obj_set_style_text_font(n, g.titre, 0);
+    lv_obj_set_style_text_font(n, g.paysage ? g.grande : g.titre, 0);
     lv_label_set_text_fmt(n, "%u", s >= 3600 ? s / 3600 : s / 60);
     lv_label_set_text(u, s >= 3600 ? "h" : "min");
   } else {
-    lv_obj_set_style_text_font(n, g.texte, 0);
+    lv_obj_set_style_text_font(n, g.paysage ? g.titre : g.texte, 0);
     lv_label_set_text(n, LV_SYMBOL_EDIT);
     lv_label_set_text(u, T("Perso", "Custom"));
   }
@@ -273,15 +273,28 @@ void minuteurCreate(lv_obj_t *contenu) {
   lv_obj_remove_style_all(blocPresets);
   lv_obj_set_size(blocPresets, lv_pct(100), lv_pct(100));    // Rangées centrées dans la hauteur
   lv_obj_set_flex_flow(blocPresets, LV_FLEX_FLOW_ROW_WRAP);
-  // Rangées centrées, écart fixe : 5 + 4 cases en paysage, 3 x 3 en portrait (le contour
-  // de sélection ne touche plus les voisines)
+  // Portrait : grille 3 x 3. Paysage : une seule ligne de grandes cases bien espacées, qui
+  // défile à la molette (la case choisie vient au centre)
+  bool pay = uiPaysage();
   lv_obj_set_flex_align(blocPresets, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  lv_obj_set_style_pad_row(blocPresets, uiPx(uiPaysage() ? 10 : 8), 0);
-  lv_obj_set_style_pad_column(blocPresets, uiPx(8), 0);
-  if (uiPaysage()) lv_obj_set_width(blocPresets, 5 * uiPx(48) + 4 * uiPx(8));
+  lv_obj_set_style_pad_row(blocPresets, uiPx(8), 0);
+  lv_obj_set_style_pad_column(blocPresets, uiPx(pay ? 18 : 8), 0);
   lv_obj_set_style_pad_ver(blocPresets, uiPx(6), 0);
-  lv_obj_remove_flag(blocPresets, LV_OBJ_FLAG_SCROLLABLE);
+  if (pay) {
+    lv_obj_set_flex_flow(blocPresets, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(blocPresets, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_scroll_dir(blocPresets, LV_DIR_HOR);
+    lv_obj_set_scroll_snap_x(blocPresets, LV_SCROLL_SNAP_CENTER);
+    lv_obj_set_scrollbar_mode(blocPresets, LV_SCROLLBAR_MODE_OFF);
+  } else {
+    lv_obj_remove_flag(blocPresets, LV_OBJ_FLAG_SCROLLABLE);
+  }
   for (uint8_t i = 0; i <= NB_PRESETS; i++) creerPreset(blocPresets, i);
+  if (pay) {                                  // Marges : la première et la dernière case viennent au centre
+    lv_obj_update_layout(blocPresets);
+    int32_t marge = (lv_obj_get_width(blocPresets) - uiPx(70)) / 2;
+    lv_obj_set_style_pad_hor(blocPresets, marge > 0 ? marge : 0, 0);
+  }
 
   // --- Gauche : le réglage libre ou le décompte ---
   heros = creerCadran(gauche);           // Directement sur le noir, pleine largeur
