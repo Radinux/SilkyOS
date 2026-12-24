@@ -17,7 +17,7 @@
 // Orientation "naturelle" du PCB pour LovyanGFX (0-3).
 // C'est le 0° vu par l'utilisateur.
 #define ROTATION_BASE  2
-#define SILKY_VERSION  "0.23"  // Version affichée dans le menu "A propos"
-#define SILKY_BUILD  23      // Entier qui augmente à chaque version publiée
+#define SILKY_VERSION  "0.24"  // Version affichée dans le menu "A propos"
+#define SILKY_BUILD  24      // Entier qui augmente à chaque version publiée
 
 #endif

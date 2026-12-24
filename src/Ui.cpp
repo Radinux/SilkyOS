@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <lvgl.h>
 #include "App.h"
+#include "Battery.h"
 #include "Icones.h"
 #include "Lvgl.h"
 #include "Theme.h"
@@ -260,10 +261,26 @@ void uiInit() {
   demarrageAfficher();       // Le launcher suivra tout seul, en fondu
 }
 
+// Batterie faible : une alerte en passant sous 15 %, une autre sous 5 % (elle rallume l'écran).
+// Réarmée dès que Silky est branché ou repassé au-dessus de 20 %.
+static void alerteBatterie() {
+  static uint8_t palier = 0;            // 0 : rien dit, 1 : alerte 15 % faite, 2 : alerte 5 % faite
+  int p = batteryPercent();
+  if (batteryOnUsb() || p > 20) { palier = 0; return; }
+  if (p <= 5 && palier < 2) {
+    palier = 2;
+    uiAlerte(T("Batterie vide", "Battery empty"), T("Plus que 5 % : branche Silky", "Only 5% left: plug Silky in"));
+  } else if (p <= 15 && palier < 1) {
+    palier = 1;
+    uiAlerte(T("Batterie faible", "Low battery"), T("15 % restants", "15% left"));
+  }
+}
+
 void uiUpdate() {
   superpositionsMaj();
   barresMaj();
   veilleMaj(!superpositionBloque());
+  alerteBatterie();
 
   // Travail de fond des apps (minuteur...), qu'elles soient ouvertes ou non
   for (uint8_t i = 0; i < NB_APPS; i++) {
