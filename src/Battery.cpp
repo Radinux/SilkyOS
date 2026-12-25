@@ -1,4 +1,5 @@
 #include <WiFi.h>
+#include <Preferences.h>
 #include "Battery.h"
 #include "Radio.h"
 
@@ -64,6 +65,44 @@ static uint16_t nbMesures = 0;
 static bool     usb = false;
 static uint8_t  sousPlancher = 0;
 
+// ---------- Estimation de la charge ----------
+// Sur USB la tension ne dit plus rien (TP4056 seul, sans broche d'état) : on part du niveau
+// au branchement et on ajoute le temps × vitesse de charge. La vitesse est réapprise à chaque
+// débranchement, d'après le vrai niveau mesuré une fois la tension stabilisée.
+#define VITESSE_DEFAUT   0.8f     // %/min (800 mAh, ~400 mA en charge à courant constant)
+#define PALIER_CV        80       // Au-delà, le TP4056 passe à tension constante : plus lent
+#define RALENTI_CV       2.5f
+static float    vitesseCharge = VITESSE_DEFAUT;
+static int      pctAvantCharge = -1;  // -1 = branché au démarrage, niveau de départ inconnu
+static uint32_t debutCharge    = 0;
+static bool     apprendre      = false;   // Une charge vient de finir : apprendre au prochain % figé
+
+static int estimerCharge(int depart, float minutes) {
+  float p = depart;
+  if (p < PALIER_CV) {
+    float jusquAuPalier = (PALIER_CV - p) / vitesseCharge;
+    if (minutes <= jusquAuPalier) return (int)(p + minutes * vitesseCharge);
+    minutes -= jusquAuPalier;
+    p = PALIER_CV;
+  }
+  p += minutes * vitesseCharge / RALENTI_CV;
+  return p > 100 ? 100 : (int)p;
+}
+
+static void apprendreVitesse(int pctApres) {
+  float minutes = (finUsb - debutCharge) / 60000.0f;
+  int   gain    = pctApres - pctAvantCharge;
+  if (minutes < 10 || gain < 10 || pctApres > PALIER_CV) return;   // Trop court, ou palier atteint
+  float v = gain / minutes;
+  if (v < 0.2f || v > 3.0f) return;                                 // Mesure aberrante
+  vitesseCharge = v;
+  Preferences p;
+  p.begin("batterie", false);
+  p.putFloat("vitesse", v);
+  p.end();
+  Serial.printf("[Batterie] Vitesse de charge apprise : %.2f %%/min\n", v);
+}
+
 // Moyenne (V) de n mesures, en partant de `recul` mesures en arrière
 static float moyenneHisto(int recul, int n) {
   uint32_t s = 0;
@@ -126,6 +165,12 @@ void batteryInit() {
   derniereMes = millis();
   usb = HWCDC::isPlugged() || volts >= SEUIL_USB;
   if (!usb) pctAffiche = pourcentageDe(vVide);                  // Au boot : valeur directe
+
+  Preferences p;
+  if (p.begin("batterie", true)) {
+    vitesseCharge = p.getFloat("vitesse", VITESSE_DEFAUT);
+    p.end();
+  }
 }
 
 void batteryHistorique() {
@@ -157,6 +202,11 @@ void batteryTick() {
   bool usbMaint = usb = detecterUsb(v);
 
   if (usbAvant != usbMaint) {
+    if (usbMaint) {                  // On vient de brancher : niveau de départ de la charge
+      pctAvantCharge = batteryPercent();
+      debutCharge    = millis();
+    }
+    apprendre = !usbMaint && pctAvantCharge >= 0;
     // Branchement ou débranchement : on suit immédiatement
     volts = v;
     vVide = aVide(v);
@@ -176,7 +226,10 @@ void batteryTick() {
 
   // Pas encore de valeur figée : on attend la fin de la stabilisation
   if (pctAffiche < 0) {
-    if (millis() - finUsb >= STABILISATION_MS) pctAffiche = mesure;
+    if (millis() - finUsb >= STABILISATION_MS) {
+      pctAffiche = mesure;
+      if (apprendre) { apprendre = false; apprendreVitesse(mesure); }
+    }
     return;
   }
 
@@ -201,6 +254,11 @@ void batteryTick() {
 float batteryVolts() { return volts; }
 
 bool batteryOnUsb() { return usb; }
+
+int batteryChargeEstimee() {
+  if (!usb || pctAvantCharge < 0) return -1;
+  return estimerCharge(pctAvantCharge, (millis() - debutCharge) / 60000.0f);
+}
 
 int batteryPercent() {
   // Pendant la stabilisation, on donne quand même une estimation

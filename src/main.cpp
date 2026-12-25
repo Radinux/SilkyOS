@@ -9,6 +9,7 @@
 #include "Bluetooth.h"
 #include "Meteo.h"
 #include "Radio.h"
+#include "Alim.h"
 
 // LVGL dessine dans la tâche loop() : 8 Ko (le défaut) ne suffisent pas pour certains écrans
 // (rouleaux + anneaux de sélection : "Stack canary watchpoint triggered (loopTask)")
@@ -19,6 +20,8 @@ SET_LOOP_TASK_STACK_SIZE(16 * 1024);
 #include "Ui.h"
 
 void setup() {
+  alimDemarrage();      // Batterie vide au réveil : on se rendort aussitôt
+
   // L'ampli audio éteint dès la première milliseconde : sinon sa broche flotte,
   // et il peut rester allumé (et consommer) sans que personne ne s'en serve
   pinMode(AMP_EN_PIN, OUTPUT);
@@ -52,6 +55,7 @@ void loop() {
   lv_timer_handler();   // Moteur LVGL : rendu, animations, lecture encodeur
   uiUpdate();           // Interface : barres, veille, apps en fond, navigation
   batteryTick();        // Mesure batterie (5 fois par seconde)
+  alimTick();           // Batterie vide : extinction propre
   rollbackTick();       // Valide un nouveau firmware après 30 s sans problème
   diagSerie();          // Outil de développement : captures et encodeur simulé par USB
   btCaptureMaj();       // Capture d'écran demandée par l'app Compagnon

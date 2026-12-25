@@ -14,7 +14,7 @@ void displaySetMiroir(bool miroir);   // Miroir horizontal de la dalle (MX), seu
 int  displayWidth();
 int  displayHeight();
 void displayFlush(int32_t x, int32_t y, int32_t w, int32_t h, uint16_t *px);
-void displayEteindre();
-int  displayLigneBalayage();   // Ligne balayée par la dalle (0..~333)                      // Coupe le rétroéclairage (veille)
+void displayEteindre();        // Veille sans AOD : rétroéclairage coupé, dalle en sommeil
+int  displayLigneBalayage();   // Ligne balayée par la dalle (0..~333)
 
 #endif

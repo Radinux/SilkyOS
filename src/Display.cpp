@@ -60,7 +60,13 @@ void displayInit() {
   displaySetBrightness(reglages.luminosite);
 }
 
+static bool dalleEndormie = false;
+
 void displaySetBrightness(uint8_t niveau) {
+  if (dalleEndormie) {      // Sortie de veille sans AOD : on réveille la dalle d'abord
+    tft.wakeup();
+    dalleEndormie = false;
+  }
   // Plancher à 10 : évite un écran noir irrécupérable
   ledcWrite(0, max((uint8_t)10, niveau));
 }
@@ -89,6 +95,12 @@ int displayLigneBalayage() {
   return (int)((r & 0xFF) << 8 | ((r >> 8) & 0xFF));   // GTS[9:8] puis GTS[7:0]
 }
 
+// Veille sans AOD : rétroéclairage à 0 (sans le plancher de displaySetBrightness) et dalle
+// en sommeil (SLPIN : plus de balayage ni de pompe de charge, l'image reste en mémoire)
 void displayEteindre() {
-  ledcWrite(0, 0);          // Vraiment 0, sans le plancher de sécurité de displaySetBrightness()
+  ledcWrite(0, 0);
+  if (!dalleEndormie) {
+    tft.sleep();
+    dalleEndormie = true;
+  }
 }
