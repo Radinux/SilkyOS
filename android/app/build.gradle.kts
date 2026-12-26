@@ -22,8 +22,8 @@ android {
         applicationId = "com.silkyos.compagnon"
         minSdk = 33          // Android 13 : API Bluetooth modernes (écritures GATT sans état partagé)
         targetSdk = 36
-        versionCode = 20     // Suit le build de SilkyOS
-        versionName = "0.20"
+        versionCode = 21     // Suit le build de SilkyOS
+        versionName = "0.21"
     }
 
     signingConfigs {

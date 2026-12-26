@@ -280,7 +280,7 @@ class EcouteNotifs : NotificationListenerService() {
 
     /** La connexion longue : se reconnecte si SilkyOS s'éloigne, s'arrête quand la musique s'arrête. */
     /** Faut-il une liaison ? Dès qu'un Silky est associé et que le Bluetooth est permis. */
-    private fun liaisonVoulue() = Stockage.adresse(applicationContext) != null && permis(applicationContext)
+    private fun liaisonVoulue() = !enPause && Stockage.adresse(applicationContext) != null && permis(applicationContext)
 
     /**
      * La liaison permanente, comme des écouteurs : établie dès que Silky est à portée,
@@ -301,6 +301,7 @@ class EcouteNotifs : NotificationListenerService() {
                         gatt.withLock {
                             l.connecter(Stockage.adresse(applicationContext)!!)
                             l.envoyer(Protocole.heure())               // À chaque retour : l'heure exacte
+                            Protocole.graineFond(applicationContext)?.let { l.envoyer(Protocole.theme(it)) }
                         }
                         lien = l
                         lienActif = l
@@ -389,6 +390,8 @@ class EcouteNotifs : NotificationListenerService() {
         /** Android a bien branché l'écoute (notifications, musique) : faux après certaines mises à jour. */
         @Volatile var branchee = false
         @Volatile var lienActif: LienBle? = null
+        /** Liaison coupée exprès : Silky connecté ne s'annonce plus, et Android doit le voir pour l'associer. */
+        @Volatile var enPause = false
         @Volatile private var tentative = false     // Connexion (ou association) en cours
         /** Une seule suite d'opérations Bluetooth à la fois, synchro comprise. */
         val gatt = Mutex()

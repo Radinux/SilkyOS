@@ -67,6 +67,7 @@ object Synchro {
     ): String {
         etape("Envoi de l'heure…")
         lien.envoyer(Protocole.heure())
+        Protocole.graineFond(ctx)?.let { lien.envoyer(Protocole.theme(it)) }
 
         if (commande != null) {
             etape("Mise à jour des villes…")

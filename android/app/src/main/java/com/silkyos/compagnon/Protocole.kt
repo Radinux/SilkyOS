@@ -17,6 +17,15 @@ object Protocole {
 
     fun bonjour() = JSONObject().put("t", "bonjour").toString()
 
+    /** Couleur dominante du fond d'écran (0xRRGGBB) : Silky en tire son thème « Téléphone ». */
+    fun theme(graine: Int) = JSONObject().put("t", "theme").put("graine", graine and 0xFFFFFF).toString()
+
+    /** La couleur dominante du fond d'écran, ou null si Android ne la donne pas. */
+    fun graineFond(ctx: android.content.Context): Int? = runCatching {
+        ctx.getSystemService(android.app.WallpaperManager::class.java)
+            .getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM)?.primaryColor?.toArgb()
+    }.getOrNull()
+
     fun heure(epochSecondes: Long = System.currentTimeMillis() / 1000) =
         JSONObject().put("t", "heure").put("ts", epochSecondes).toString()
 

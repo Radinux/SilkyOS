@@ -189,14 +189,14 @@ lv_obj_t *creerDropdown(lv_obj_t *parent, const char *nom,
   lv_obj_t *dd = lv_dropdown_create(ligne);
   lv_dropdown_set_options(dd, options);
 
-  // Style iOS : pas de flèche, pilule discrète
+  // Material 3 : pas de flèche, pilule tonale
   lv_dropdown_set_symbol(dd, nullptr);
   lv_dropdown_set_text(dd, "");                 // Son texte à lui : vide
   // Assez large pour le plus long des choix ("Graphite", "Molette"...), 60 px au moins
   int32_t largeur = largeurMax(ligne, options, uiGabarit().texte) + 2 * uiPx(6) + uiPx(4);
   lv_obj_set_width(dd, largeur > uiPx(60) ? largeur : uiPx(60));
   lv_obj_set_scrollable(dd, false);
-  lv_obj_set_style_bg_color(dd, lv_color_hex(COUL_CARTE_FOCUS), 0);
+  lv_obj_set_style_bg_color(dd, lv_color_hex(COUL_SECONDAIRE), 0);
   lv_obj_set_style_border_width(dd, 0, 0);
   lv_obj_set_style_shadow_width(dd, 0, 0);
   lv_obj_set_style_radius(dd, LV_RADIUS_CIRCLE, 0);      // Pilule
@@ -207,8 +207,7 @@ lv_obj_t *creerDropdown(lv_obj_t *parent, const char *nom,
   lv_obj_t *liste = lv_dropdown_get_list(dd);
   lv_obj_set_style_bg_color(liste, lv_color_hex(COUL_CARTE), 0);
   lv_obj_set_style_bg_opa(liste, LV_OPA_COVER, 0);
-  lv_obj_set_style_border_width(liste, 1, 0);
-  lv_obj_set_style_border_color(liste, lv_color_hex(COUL_CARTE_FOCUS), 0);
+  lv_obj_set_style_border_width(liste, 0, 0);
   lv_obj_set_style_radius(liste, uiPx(16), 0);
   lv_obj_set_style_shadow_width(liste, uiPx(18), 0);
   lv_obj_set_style_shadow_color(liste, lv_color_black(), 0);
@@ -219,19 +218,19 @@ lv_obj_t *creerDropdown(lv_obj_t *parent, const char *nom,
   lv_obj_set_style_text_color(liste, lv_color_hex(COUL_TEXTE), 0);
   lv_obj_set_style_text_line_space(liste, uiPx(12), LV_PART_SELECTED);
   lv_obj_set_style_radius(liste, LV_RADIUS_CIRCLE, LV_PART_SELECTED);
-  lv_obj_set_style_text_color(liste, lv_color_black(), LV_PART_SELECTED);
-  lv_obj_set_style_text_color(liste, lv_color_black(), LV_PART_SELECTED | LV_STATE_CHECKED);
-  lv_obj_set_style_text_color(liste, lv_color_black(), LV_PART_SELECTED | LV_STATE_PRESSED);
-  lv_obj_set_style_bg_color(liste, lv_color_hex(COUL_ACCENT), LV_PART_SELECTED | LV_STATE_CHECKED);
-  lv_obj_set_style_bg_color(liste, lv_color_hex(COUL_ACCENT), LV_PART_SELECTED | LV_STATE_PRESSED);
+  lv_obj_set_style_text_color(liste, lv_color_hex(COUL_SUR_SECONDAIRE), LV_PART_SELECTED);
+  lv_obj_set_style_text_color(liste, lv_color_hex(COUL_SUR_SECONDAIRE), LV_PART_SELECTED | LV_STATE_CHECKED);
+  lv_obj_set_style_text_color(liste, lv_color_hex(COUL_SUR_SECONDAIRE), LV_PART_SELECTED | LV_STATE_PRESSED);
+  lv_obj_set_style_bg_color(liste, lv_color_hex(COUL_SECONDAIRE), LV_PART_SELECTED | LV_STATE_CHECKED);
+  lv_obj_set_style_bg_color(liste, lv_color_hex(COUL_SECONDAIRE), LV_PART_SELECTED | LV_STATE_PRESSED);
   lv_obj_set_scrollbar_mode(liste, LV_SCROLLBAR_MODE_OFF);
   // Assez large pour un choix bien aéré dans sa pilule
   int32_t largeurListe = largeurMax(ligne, options, uiGabarit().texte) + 2 * uiPx(12) + 2;
   lv_obj_set_width(liste, largeurListe > lv_obj_get_width(dd) ? largeurListe : lv_obj_get_width(dd));
 
-  // Notre label, parfaitement centré, en couleur d'accent
+  // Notre label, parfaitement centré
   lv_obj_t *valeur = lv_label_create(dd);
-  lv_obj_set_style_text_color(valeur, lv_color_hex(COUL_ACCENT), 0);
+  lv_obj_set_style_text_color(valeur, lv_color_hex(COUL_SUR_SECONDAIRE), 0);
   lv_obj_center(valeur);
   lv_obj_set_user_data(dd, valeur);
 

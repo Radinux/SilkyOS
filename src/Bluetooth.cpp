@@ -7,6 +7,7 @@
 #include <string>
 #include "Battery.h"
 #include "Bluetooth.h"
+#include "Theme.h"
 #include "Ui.h"
 #include "Config.h"
 #include "Meteo.h"
@@ -24,6 +25,7 @@
 //  Téléphone -> SilkyOS (écriture sur RX) :
 //    {"t":"bonjour"}                          Demande l'état de SilkyOS (réponse "info")
 //    {"t":"heure","ts":1766236800}            Heure UTC, en secondes depuis 1970
+//    {"t":"theme","graine":16711680}          Couleur dominante du fond d'écran (0xRRGGBB) : thème « Téléphone »
 //    {"t":"meteo","ville":"Paris","lat":48.85,"lon":2.35,
 //     "temp":12,"hum":80,"vent":15,"code":3,"uv":2,
 //     "j":[[min,max,code,pluie],[...],[...]]} Météo d'une ville : codes WMO, 3 jours
@@ -222,6 +224,9 @@ class CallbacksServeur : public NimBLEServerCallbacks {
       associationOuverte = false;                // Un téléphone à la fois
     }
     Serial.println("[BT] Liaison chiffree et authentifiee : telecommande active");
+    // Toujours visible, même connecté : Android doit voir Silky pour en faire un appareil
+    // compagnon (il relance alors l'app tuée). Les inconnus restent refusés (onConnect).
+    NimBLEDevice::startAdvertising();
   }
 
   void onMTUChange(uint16_t nouveau, NimBLEConnInfo &) override {
@@ -591,6 +596,7 @@ static void traiterLigne(char *ligne) {
   else if (strcmp(type, "icone")   == 0) traiterIcone(doc);
   else if (strcmp(type, "notif")   == 0) uiNotifier(doc["app"] | "", doc["titre"] | "", doc["texte"] | "");
   else if (strcmp(type, "capture") == 0) captureDemandee = true;
+  else if (strcmp(type, "theme")   == 0) themeGraineTelephone(doc["graine"] | 0x0A84FF);
   else Serial.printf("[BT] Message \"%s\" inconnu\n", type);
 }
 

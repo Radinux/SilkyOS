@@ -196,7 +196,7 @@ void infosCreate(lv_obj_t *contenu) {
   nvs_stats_t stats;
   if (nvs_get_stats(nullptr, &stats) == ESP_OK) {
     lv_obj_t *pctNvs, *detNvs;
-    lv_obj_t *barreNvs = jauge(b, T("Réglages (NVS)", "Settings (NVS)"), &pctNvs, &detNvs);
+    lv_obj_t *barreNvs = jauge(b, T("Réglages", "Settings"), &pctNvs, &detNvs);
     majJauge(barreNvs, pctNvs, stats.used_entries, stats.total_entries);
     lv_label_set_text_fmt(detNvs, T("%u / %u entrées", "%u / %u entries"),
                           (unsigned)stats.used_entries, (unsigned)stats.total_entries);
@@ -205,8 +205,8 @@ void infosCreate(lv_obj_t *contenu) {
 
   // --- Appareil ---
   b = bloc(contenu, T("Appareil", "Device"));
-  labelUptime = info(b, T("Allumé depuis", "Uptime"));
-  lv_obj_t *reset = info(b, T("Dernier reset", "Last reset"));
+  labelUptime = info(b, T("En marche", "Uptime"));
+  lv_obj_t *reset = info(b, T("Reset", "Reset"));
   lv_label_set_text(reset, diagRaisonReset());
   esp_reset_reason_t r = esp_reset_reason();
   if (r == ESP_RST_PANIC || r == ESP_RST_BROWNOUT || r == ESP_RST_INT_WDT ||

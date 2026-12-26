@@ -10,6 +10,7 @@
 #include "Meteo.h"
 #include "Radio.h"
 #include "Alim.h"
+#include "Theme.h"
 
 // LVGL dessine dans la tâche loop() : 8 Ko (le défaut) ne suffisent pas pour certains écrans
 // (rouleaux + anneaux de sélection : "Stack canary watchpoint triggered (loopTask)")
@@ -56,6 +57,7 @@ void loop() {
   uiUpdate();           // Interface : barres, veille, apps en fond, navigation
   batteryTick();        // Mesure batterie (5 fois par seconde)
   alimTick();           // Batterie vide : extinction propre
+  themeTick();          // Couleur du fond d'écran reçue du téléphone
   rollbackTick();       // Valide un nouveau firmware après 30 s sans problème
   diagSerie();          // Outil de développement : captures et encodeur simulé par USB
   btCaptureMaj();       // Capture d'écran demandée par l'app Compagnon

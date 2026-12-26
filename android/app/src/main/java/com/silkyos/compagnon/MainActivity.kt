@@ -97,6 +97,7 @@ class MainActivity : ComponentActivity() {
             }, 3_000)
         }
         Gardien.demarrer(this)              // L'app reste active, même fermée
+        Compagnon.assurer(this)             // Et Android la relance quand Silky apparaît
         // Material You calculé ici à partir du fond d'écran (certains Android, dont MagicOS,
         // ne donnent aux apps que la palette bleue par défaut), en noir OLED
         val graine = (getSystemService(WALLPAPER_SERVICE) as android.app.WallpaperManager)
@@ -206,6 +207,7 @@ private fun Ecran() {
                     recherche = false
                     Stockage.associer(ctx, adr)
                     Gardien.demarrer(ctx)
+                    (ctx as? android.app.Activity)?.let { Compagnon.assurer(it) }
                     adresse = adr
                     EcouteNotifs.reveiller()          // La liaison permanente s'y connecte
                 },
@@ -243,6 +245,7 @@ private fun Ecran() {
                     oublier = {
                         Synchro.annuler(ctx)
                         Gardien.arreter(ctx)
+                        Compagnon.oublier(ctx)
                         Stockage.oublier(ctx)
                         auto = true
                         trouves.clear()
