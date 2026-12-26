@@ -4,6 +4,7 @@
 #include <Arduino.h>
 
 static const uint8_t METEO_MAX_VILLES = 6;
+static const uint8_t METEO_HEURES     = 24;   // Prévision heure par heure, à partir de l'heure en cours
 
 enum SourceMeteo : uint8_t {
   SOURCE_WIFI      = 0,       // Open-Meteo, téléchargé par SilkyOS (3 jours de prévisions)
@@ -23,6 +24,11 @@ struct Meteo {
   uint8_t  codeJour[3];
   uint8_t  pluieJour[3];      // Risque de pluie par jour, %
   uint8_t  nbJours;           // Jours de prévisions valables (3 normalement)
+  uint8_t  heure0;            // Heure locale (0-23) de la 1re prévision horaire
+  uint8_t  nbHeures;          // Prévisions horaires valables (24 normalement, 0 : aucune)
+  int8_t   tH[METEO_HEURES];  // °C
+  uint8_t  codeH[METEO_HEURES];
+  uint8_t  pluieH[METEO_HEURES];   // Risque de pluie, %
   uint8_t  source;            // SourceMeteo de la dernière mise à jour
   uint32_t majMillis;         // millis() de la dernière mise à jour réussie
 };

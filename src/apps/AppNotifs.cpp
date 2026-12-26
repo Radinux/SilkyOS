@@ -217,15 +217,22 @@ static void creerMessage(lv_obj_t *liste, uint8_t idx, const Notif &n) {
   lv_obj_remove_style_all(m);
   lv_obj_set_size(m, lv_pct(100), LV_SIZE_CONTENT);
   lv_obj_set_flex_flow(m, LV_FLEX_FLOW_COLUMN);
-  lv_obj_set_style_pad_all(m, uiPx(7), 0);
+  // Posé sur le fond, en retrait sous la ligne de l'app, un trait à sa couleur à gauche ;
+  // sélectionné : pilule tonale, comme les autres listes
+  lv_obj_set_style_pad_ver(m, uiPx(6), 0);
+  lv_obj_set_style_pad_left(m, uiPx(14), 0);
+  lv_obj_set_style_pad_right(m, uiPx(8), 0);
+  lv_obj_set_style_margin_left(m, uiPx(18), 0);
   lv_obj_set_style_pad_row(m, uiPx(1), 0);
-  lv_obj_set_style_radius(m, uiPx(12), 0);
-  lv_obj_set_style_bg_opa(m, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(m, lv_color_hex(COUL_CARTE), 0);
+  lv_obj_set_style_radius(m, uiPx(14), 0);
+  lv_obj_set_style_border_side(m, LV_BORDER_SIDE_LEFT, 0);
   lv_obj_set_style_border_width(m, uiPx(2), 0);
   lv_obj_set_style_border_color(m, lv_color_hex(coul), 0);
-  lv_obj_set_style_border_opa(m, LV_OPA_TRANSP, 0);
-  for (lv_state_t st : { LV_STATE_FOCUSED, LV_STATE_FOCUS_KEY }) lv_obj_set_style_border_opa(m, LV_OPA_COVER, st);
+  lv_obj_set_style_bg_color(m, lv_color_hex(COUL_CONTENEUR), 0);
+  for (lv_state_t st : { LV_STATE_FOCUSED, LV_STATE_FOCUS_KEY }) {
+    lv_obj_set_style_bg_opa(m, LV_OPA_COVER, st);
+    lv_obj_set_style_border_width(m, 0, st);
+  }
   lv_obj_add_flag(m, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
   lv_obj_add_event_cb(m, messageCb, LV_EVENT_CLICKED, (void *)(uintptr_t)idx);
 
@@ -295,7 +302,7 @@ void notifsCreate(lv_obj_t *contenu) {
   // Tout effacer : à part, en rouge
   lv_obj_t *btn = lv_button_create(contenu);
   lv_obj_set_size(btn, lv_pct(100), LV_SIZE_CONTENT);
-  themeCarte(btn);
+  themeBouton(btn);
   lv_obj_set_style_radius(btn, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_margin_top(btn, uiPx(8), 0);
   lv_obj_add_flag(btn, LV_OBJ_FLAG_SCROLL_ON_FOCUS);

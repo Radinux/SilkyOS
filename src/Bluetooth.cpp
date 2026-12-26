@@ -31,7 +31,8 @@
 //    {"t":"theme","graine":16711680}          Couleur dominante du fond d'écran (0xRRGGBB) : thème « Téléphone »
 //    {"t":"meteo","ville":"Paris","lat":48.85,"lon":2.35,
 //     "temp":12,"hum":80,"vent":15,"code":3,"uv":2,
-//     "j":[[min,max,code,pluie],[...],[...]]} Météo d'une ville : codes WMO, 3 jours
+//     "j":[[min,max,code,pluie],[...],[...]],   Météo d'une ville : codes WMO, 3 jours,
+//     "h0":20,"h":[[temp,code,pluie],...]}      et 24 h à partir de l'heure locale h0 (facultatif)
 //    {"t":"ville+","ville":"Paris","lat":48.85,"lon":2.35}   Ajoute une ville (6 max)
 //    {"t":"ville-","ville":"Paris"}           Retire une ville
 //    {"t":"ville1","ville":"Paris"}           En fait la ville principale (AOD, 1re carte)
@@ -453,6 +454,16 @@ static void traiterMeteo(JsonDocument &doc) {
     m.pluieJour[i] = j[3] | 0;
   }
   m.pluie = m.pluieJour[0];
+
+  JsonArray heures = doc["h"];
+  m.heure0   = doc["h0"] | 0;
+  m.nbHeures = heures.isNull() ? 0 : min((size_t)METEO_HEURES, heures.size());
+  for (uint8_t k = 0; k < m.nbHeures; k++) {
+    JsonArray h = heures[k];
+    m.tH[k]     = h[0] | 0;
+    m.codeH[k]  = h[1] | 0;
+    m.pluieH[k] = h[2] | 0;
+  }
 
   meteoDepuisTelephone(m, doc["lat"] | 0.0f, doc["lon"] | 0.0f, !doc["lat"].isNull());
 }

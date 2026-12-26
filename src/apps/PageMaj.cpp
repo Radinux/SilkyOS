@@ -133,7 +133,7 @@ void majPageCreate(lv_obj_t *contenu) {
   // --- Vérifier maintenant ---
   btnVerifier = lv_button_create(contenu);
   lv_obj_set_size(btnVerifier, lv_pct(100), LV_SIZE_CONTENT);
-  themeCarte(btnVerifier);
+  themeBouton(btnVerifier);
   labelBouton = lv_label_create(btnVerifier);
   lv_label_set_text(labelBouton, langueAnglais() ? LV_SYMBOL_REFRESH "  Check" : LV_SYMBOL_REFRESH "  Vérifier");
   lv_obj_center(labelBouton);

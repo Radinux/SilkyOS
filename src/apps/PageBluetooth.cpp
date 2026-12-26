@@ -100,7 +100,7 @@ void btPageCreate(lv_obj_t *c) {
 
   btnAssocier = lv_button_create(c);
   lv_obj_set_size(btnAssocier, lv_pct(100), LV_SIZE_CONTENT);
-  themeCarte(btnAssocier);
+  themeBouton(btnAssocier);
   lv_obj_set_style_radius(btnAssocier, LV_RADIUS_CIRCLE, 0);
   labelAssocier = texteCentre(btnAssocier, g.texte, COUL_ACCENT);
   lv_label_set_text_fmt(labelAssocier, LV_SYMBOL_PLUS "  %s", T("Associer un téléphone", "Pair a phone"));
@@ -108,7 +108,7 @@ void btPageCreate(lv_obj_t *c) {
 
   lv_obj_t *btnOublier = lv_button_create(c);
   lv_obj_set_size(btnOublier, lv_pct(100), LV_SIZE_CONTENT);
-  themeCarte(btnOublier);
+  themeBouton(btnOublier);
   lv_obj_set_style_radius(btnOublier, LV_RADIUS_CIRCLE, 0);
   labelOublier = texteCentre(btnOublier, g.texte, COUL_ROUGE);
   lv_label_set_text(labelOublier, T("Oublier les appareils", "Forget devices"));

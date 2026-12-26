@@ -537,7 +537,7 @@ void radioStationsCreate(lv_obj_t *contenu) {
 
   btnScan = lv_button_create(contenu);
   lv_obj_set_size(btnScan, lv_pct(100), LV_SIZE_CONTENT);
-  themeCarte(btnScan);
+  themeBouton(btnScan);
   lv_obj_set_flex_flow(btnScan, LV_FLEX_FLOW_COLUMN);
   lv_obj_set_style_pad_row(btnScan, uiPx(6), 0);
   lv_obj_t *haut = zone(btnScan, LV_FLEX_FLOW_ROW);

@@ -24,6 +24,9 @@ data class VilleTrouvee(val lieu: Lieu, val region: String)
 
 data class Jour(val min: Int, val max: Int, val code: Int, val pluie: Int)
 
+/** Une heure de prévision. */
+data class Heure(val temp: Int, val code: Int, val pluie: Int)
+
 data class MeteoVille(
     val lieu: Lieu,
     val temp: Int,
@@ -32,6 +35,8 @@ data class MeteoVille(
     val code: Int,      // Code météo WMO, comme côté SilkyOS
     val uv: Int,
     val jours: List<Jour>,
+    val heure0: Int = 0,               // Heure locale de la 1re prévision horaire
+    val heures: List<Heure> = emptyList(),
 )
 
 object Meteo {
@@ -48,6 +53,7 @@ object Meteo {
             "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min," +
             "precipitation_probability_max,uv_index_max" +
+            "&hourly=temperature_2m,weather_code,precipitation_probability&forecast_hours=24" +
             "&timezone=auto&forecast_days=3"
         )
 
@@ -90,7 +96,24 @@ object Meteo {
             code     = c.optInt("weather_code", 0),
             uv       = d.getJSONArray("uv_index_max").optDouble(0, 0.0).roundToInt(),
             jours    = jours,
+            heure0   = heure0(o),
+            heures   = heures(o),
         )
+    }
+
+    private fun heure0(o: JSONObject): Int {
+        val t = o.optJSONObject("hourly")?.optJSONArray("time")?.optString(0) ?: return 0
+        return if (t.length >= 13) t.substring(11, 13).toIntOrNull() ?: 0 else 0
+    }
+
+    private fun heures(o: JSONObject): List<Heure> {
+        val h = o.optJSONObject("hourly") ?: return emptyList()
+        val t = h.optJSONArray("temperature_2m") ?: return emptyList()
+        val c = h.optJSONArray("weather_code")
+        val p = h.optJSONArray("precipitation_probability")
+        return List(minOf(24, t.length())) { k ->
+            Heure(t.optDouble(k, 0.0).roundToInt(), c?.optInt(k, 0) ?: 0, p?.optInt(k, 0) ?: 0)
+        }
     }
 
     // ---------------------------------------------------------------- Recherche de ville

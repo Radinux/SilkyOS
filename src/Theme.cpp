@@ -125,7 +125,7 @@ static void majStyles() {
   // Dimensions : suivent la taille de l'écran (recalculées à chaque rotation)
   lv_style_set_radius(&styleCarte, uiPx(20));           // Grands arrondis, façon Material 3
   lv_style_set_border_width(&styleCarte, 0);
-  lv_style_set_pad_hor(&styleCarte, uiPx(14));
+  lv_style_set_pad_hor(&styleCarte, uiPx(10));
   lv_style_set_pad_ver(&styleCarte, uiPx(11));
 
   // Carte sélectionnée : remplie de la couleur de conteneur (pas d'anneau)
@@ -137,14 +137,15 @@ static void majStyles() {
 }
 
 void themeInit() {
-  // Carte : gris très foncé, plate, arrondie, sans ombre
+  // « Carte » : posée sur le fond (transparente) ; sélectionnée, une pilule tonale (styleCarteFocus)
   lv_style_init(&styleCarte);
-  lv_style_set_bg_opa(&styleCarte, LV_OPA_COVER);
+  lv_style_set_bg_opa(&styleCarte, LV_OPA_TRANSP);
   lv_style_set_bg_grad_dir(&styleCarte, LV_GRAD_DIR_NONE);
   lv_style_set_shadow_width(&styleCarte, 0);
   // Rayon et marges : dans majStyles(), ils dépendent de la taille de l'écran
 
   lv_style_init(&styleCarteFocus);
+  lv_style_set_bg_opa(&styleCarteFocus, LV_OPA_COVER);
   lv_style_set_outline_width(&styleCarteFocus, 0);       // Pas le contour du thème
   lv_style_set_border_width(&styleCarteFocus, 0);
 
@@ -293,6 +294,16 @@ void themeCarte(lv_obj_t *obj) {
   // on applique notre style aux deux, sinon le contour du thème revient par FOCUS_KEY
   lv_obj_add_style(obj, &styleCarteFocus, LV_STATE_FOCUSED);
   lv_obj_add_style(obj, &styleCarteFocus, LV_STATE_FOCUS_KEY);
+}
+
+// Vrai bouton d'action (OK, Vérifier, Associer…) : bouton tonal Material, rempli même au repos
+void themeBouton(lv_obj_t *obj) {
+  themeCarte(obj);
+  lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+  lv_obj_set_style_bg_color(obj, lv_color_hex(COUL_CARTE), 0);
+  lv_obj_set_style_bg_color(obj, themeTeinteFocus(), LV_STATE_FOCUSED);
+  lv_obj_set_style_bg_color(obj, themeTeinteFocus(), LV_STATE_FOCUS_KEY);
+  lv_obj_set_style_radius(obj, LV_RADIUS_CIRCLE, 0);
 }
 
 // Un widget (interrupteur, liste, curseur) reçoit le focus dans une LIGNE À UN SEUL RÉGLAGE

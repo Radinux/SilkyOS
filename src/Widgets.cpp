@@ -44,13 +44,12 @@ static lv_obj_t *creerRangee(lv_obj_t *parent, const char *nom, bool carte) {
 lv_obj_t *creerLigne(lv_obj_t *parent, const char *nom) {
   lv_obj_t *ligne = creerRangee(parent, nom, true);
   themeLigneReglage(ligne);                    // Son widget sélectionné allume toute la ligne
-  // Le libellé prend la place que lui laisse le widget, et se termine par "..." s'il n'en a
+  // Le libellé prend la place que lui laisse le widget, et passe à la ligne s'il n'en a
   // pas assez, au lieu de passer sous le widget (écran étroit, colonne en paysage)
   lv_obj_t *label = lv_obj_get_child(ligne, 0);
   lv_obj_set_flex_grow(label, 1);
   lv_obj_set_width(label, 1);
-  lv_obj_set_height(label, lv_font_get_line_height(uiGabarit().texte));
-  lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_DOTS);
+  lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_WRAP);   // Libellé long : sur deux lignes (Material)
   return ligne;
 }
 
@@ -159,11 +158,16 @@ lv_obj_t *creerJauge(lv_obj_t *parent, const char *nom, lv_obj_t **labelValeur) 
 // ---------- Dropdown composé ----------
 // LVGL place lui-même le texte d'un dropdown et ignore text_align.
 // On masque donc son texte et on pose notre propre label, centré.
+static int32_t largeurMax(lv_obj_t *parent, const char *options, const lv_font_t *police);
+
+// La pilule prend la largeur du choix affiché (pas du plus long) : le libellé garde sa place
 static void majDropdown(lv_obj_t *dd) {
   lv_obj_t *label = (lv_obj_t *)lv_obj_get_user_data(dd);
   char texte[32];
   lv_dropdown_get_selected_str(dd, texte, sizeof(texte));
   lv_label_set_text(label, texte);
+  int32_t largeur = largeurMax(dd, texte, uiGabarit().texte) + 2 * uiPx(10);
+  lv_obj_set_width(dd, largeur > uiPx(44) ? largeur : uiPx(44));
 }
 
 static void dropdownValeurCb(lv_event_t *e) {
@@ -192,9 +196,6 @@ lv_obj_t *creerDropdown(lv_obj_t *parent, const char *nom,
   // Material 3 : pas de flèche, pilule tonale
   lv_dropdown_set_symbol(dd, nullptr);
   lv_dropdown_set_text(dd, "");                 // Son texte à lui : vide
-  // Assez large pour le plus long des choix ("Graphite", "Molette"...), 60 px au moins
-  int32_t largeur = largeurMax(ligne, options, uiGabarit().texte) + 2 * uiPx(6) + uiPx(4);
-  lv_obj_set_width(dd, largeur > uiPx(60) ? largeur : uiPx(60));
   lv_obj_set_scrollable(dd, false);
   lv_obj_set_style_bg_color(dd, lv_color_hex(COUL_SECONDAIRE), 0);
   lv_obj_set_style_border_width(dd, 0, 0);
@@ -226,7 +227,7 @@ lv_obj_t *creerDropdown(lv_obj_t *parent, const char *nom,
   lv_obj_set_scrollbar_mode(liste, LV_SCROLLBAR_MODE_OFF);
   // Assez large pour un choix bien aéré dans sa pilule
   int32_t largeurListe = largeurMax(ligne, options, uiGabarit().texte) + 2 * uiPx(12) + 2;
-  lv_obj_set_width(liste, largeurListe > lv_obj_get_width(dd) ? largeurListe : lv_obj_get_width(dd));
+  lv_obj_set_width(liste, largeurListe);
 
   // Notre label, parfaitement centré
   lv_obj_t *valeur = lv_label_create(dd);

@@ -195,7 +195,7 @@ void uiAlerte(const char *titre, const char *texte, bool flash) {
 
   btnOkAlerte = lv_button_create(voileAlerte);    // Ajouté tout seul au groupe
   lv_obj_set_size(btnOkAlerte, lv_pct(60), LV_SIZE_CONTENT);
-  themeCarte(btnOkAlerte);
+  themeBouton(btnOkAlerte);
   lv_obj_t *ok = lv_label_create(btnOkAlerte);
   lv_obj_set_style_text_font(ok, uiGabarit().texte, 0);
   lv_label_set_text(ok, "OK");

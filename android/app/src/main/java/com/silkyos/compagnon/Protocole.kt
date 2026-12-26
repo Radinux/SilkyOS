@@ -44,6 +44,8 @@ object Protocole {
     fun meteo(m: MeteoVille): String {
         val jours = JSONArray()
         m.jours.forEach { j -> jours.put(JSONArray().put(j.min).put(j.max).put(j.code).put(j.pluie)) }
+        val heures = JSONArray()
+        m.heures.forEach { h -> heures.put(JSONArray().put(h.temp).put(h.code).put(h.pluie)) }
         return JSONObject()
             .put("t", "meteo")
             .put("ville", m.lieu.nom)
@@ -55,6 +57,8 @@ object Protocole {
             .put("code", m.code)
             .put("uv", m.uv)
             .put("j", jours)
+            .put("h0", m.heure0)
+            .put("h", heures)
             .toString()
     }
 
@@ -89,6 +93,10 @@ object Protocole {
                 val d = j.getJSONArray(it)
                 Jour(d.getInt(0), d.getInt(1), d.getInt(2), d.getInt(3))
             },
+            heure0   = o.optInt("h0"),
+            heures   = o.optJSONArray("h")?.let { h ->
+                List(h.length()) { val d = h.getJSONArray(it); Heure(d.getInt(0), d.getInt(1), d.getInt(2)) }
+            } ?: emptyList(),
         )
     }
 

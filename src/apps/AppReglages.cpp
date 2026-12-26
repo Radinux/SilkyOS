@@ -294,7 +294,7 @@ void reglagesCreate(lv_obj_t *contenu) {
   // Réinitialisation : à part, en rouge
   lv_obj_t *btnReset = lv_button_create(contenu);
   lv_obj_set_size(btnReset, lv_pct(100), LV_SIZE_CONTENT);
-  themeCarte(btnReset);
+  themeBouton(btnReset);
   lv_obj_set_style_margin_top(btnReset, uiPx(8), 0);
   labelReset = lv_label_create(btnReset);
   lv_label_set_text(labelReset, T("Réinitialiser", "Reset settings"));

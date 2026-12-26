@@ -150,6 +150,14 @@ static bool focusAuBout(bool fin) {
 }
 
 // La page qui contient le focus peut-elle encore défiler dans ce sens ?
+// Page qui ne reboucle pas (USER_3 sur un parent du focus) : arrivé en haut, on y reste
+static bool sansBouclage() {
+  lv_obj_t *focus = lv_group_get_focused(groupe);
+  for (lv_obj_t *o = focus; o; o = lv_obj_get_parent(o))
+    if (lv_obj_has_flag(o, LV_OBJ_FLAG_USER_3)) return true;
+  return false;
+}
+
 static bool peutDefiler(bool versBas) {
   lv_obj_t *focus = lv_group_get_focused(groupe);
   if (!focus) return false;
@@ -228,7 +236,7 @@ static void encoderReadCb(lv_indev_t *indev, lv_indev_data_t *data) {
     for (int32_t n = abs(diff); n > 0; n--) {
       if (focusAuBout(versBas)) {
         if (peutDefiler(versBas)) evtScroll += versBas ? 1 : -1;   // Reste de la page à voir
-        else if (isole) {                                           // Reboucle, mais seulement
+        else if (isole && !sansBouclage()) {                        // Reboucle, mais seulement
           if (versBas) lv_group_focus_next(groupe);                // sur un cran isolé
           else         lv_group_focus_prev(groupe);
         }

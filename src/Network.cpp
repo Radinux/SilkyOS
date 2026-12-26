@@ -3,6 +3,7 @@
 #include <WebServer.h>
 #include <ElegantOTA.h>
 #include "Network.h"
+#include "Langue.h"
 #include "Storage.h"
 #include "Clock.h"
 #include "Meteo.h"
@@ -250,11 +251,11 @@ String netGetSSID() {
 
 const char *netGetStatusText() {
   switch (etat) {
-    case ETAT_PORTAIL:   return "Portail actif";
-    case ETAT_CONNEXION: return "Connexion…";
-    case ETAT_CONNECTE:  return netIsConnected() ? "Connecté" : "Déconnecté";
-    case ETAT_ECHEC:     return "Échec";
-    default:             return "Désactivé";
+    case ETAT_PORTAIL:   return T("Portail actif", "Setup portal on");
+    case ETAT_CONNEXION: return T("Connexion…", "Connecting…");
+    case ETAT_CONNECTE:  return netIsConnected() ? T("Connecté", "Connected") : T("Déconnecté", "Disconnected");
+    case ETAT_ECHEC:     return T("Échec", "Failed");
+    default:             return T("Désactivé", "Off");
   }
 }
 

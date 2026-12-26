@@ -66,7 +66,8 @@ static void majPochette(bool visible) {
   lv_obj_set_hidden(image, !montre);
   lv_obj_set_hidden(noteDefaut, montre);
   lv_color_t t = montre ? teintePochette : lv_color_hex(COUL_ACCENT);
-  lv_obj_set_style_bg_color(fond, lv_color_mix(t, lv_color_hex(COUL_FOND), montre ? 90 : 46), 0);
+  // Posé sur le fond : la couleur de la pochette n'éclaire plus un bloc, seulement l'anneau du temps
+  lv_obj_set_style_arc_color(anneauTemps, montre ? lv_color_mix(t, lv_color_white(), 200) : t, LV_PART_INDICATOR);
 }
 
 static lv_obj_t *creerTexte(lv_obj_t *parent, const lv_font_t *police, uint32_t couleur) {
@@ -164,13 +165,10 @@ void musiqueCreate(lv_obj_t *contenu) {
   lv_obj_set_scrollbar_mode(contenu, LV_SCROLLBAR_MODE_OFF);
   lv_obj_set_style_pad_all(contenu, uiPx(4), 0);
 
-  // Le fond : un aplat arrondi, teinté de la couleur de la pochette
+  // Tout est posé sur le fond de l'écran : pas de bloc autour du lecteur
   fond = creerZone(contenu, paysage ? LV_FLEX_FLOW_ROW : LV_FLEX_FLOW_COLUMN);
   lv_obj_set_size(fond, lv_pct(100), lv_pct(100));
-  lv_obj_set_style_radius(fond, uiPx(18), 0);
-  lv_obj_set_style_bg_opa(fond, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(fond, lv_color_hex(COUL_CARTE), 0);
-  lv_obj_set_style_pad_all(fond, uiPx(8), 0);
+  lv_obj_set_style_pad_all(fond, uiPx(6), 0);
   lv_obj_set_style_pad_hor(fond, uiPx(paysage ? 10 : 4), 0);
   lv_obj_set_style_pad_gap(fond, uiPx(paysage ? 12 : 4), 0);
   lv_obj_set_flex_align(fond, LV_FLEX_ALIGN_SPACE_EVENLY, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);

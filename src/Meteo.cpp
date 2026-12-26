@@ -219,6 +219,18 @@ static void lireVille(JsonObject o, Meteo &m) {
   m.pluie   = m.pluieJour[0];
   m.uv      = lroundf(d["uv_index_max"][0] | 0.0f);
   m.nbJours = 3;
+
+  // Heure par heure, à partir de l'heure en cours : "2026-12-26T20:00" → 20
+  JsonObject h = o["hourly"];
+  JsonArray  ht = h["time"];
+  m.nbHeures = min((size_t)METEO_HEURES, ht.size());
+  const char *t0 = ht[0] | "";
+  m.heure0 = strlen(t0) >= 13 ? (t0[11] - '0') * 10 + (t0[12] - '0') : 0;
+  for (uint8_t k = 0; k < m.nbHeures; k++) {
+    m.tH[k]     = lroundf(h["temperature_2m"][k] | 0.0f);
+    m.codeH[k]  = h["weather_code"][k] | 0;
+    m.pluieH[k] = h["precipitation_probability"][k] | 0;
+  }
   m.source  = SOURCE_WIFI;
 }
 
@@ -243,6 +255,7 @@ static bool telecharger() {
            "&current=temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code"
            "&daily=weather_code,temperature_2m_max,temperature_2m_min,"
            "precipitation_probability_max,uv_index_max"
+           "&hourly=temperature_2m,weather_code,precipitation_probability&forecast_hours=24"
            "&timezone=auto&forecast_days=3",
            lats, lons);
 

@@ -46,6 +46,7 @@ void        themeAppliquer(uint8_t index);  // Change de palette
 void        themeGraineTelephone(uint32_t graine);   // Couleur du fond d'écran du téléphone (thème « Téléphone »), toute tâche
 void        themeTick();                    // Dans loop() : applique une couleur reçue du téléphone
 uint32_t    themeTon(uint32_t graine, float ton, float chroma);   // Une couleur de la gamme tonale de la graine
+void        themeBouton(lv_obj_t *obj);      // Bouton d'action tonal (rempli au repos)
 void        themeAccentApp(uint32_t couleur);   // Accent de l'app ouverte (0 : celui du thème)
 void        themeAdapter();                 // Après une rotation : marges et police à la nouvelle taille
 void        themeCarte(lv_obj_t *obj);      // Style carte + surbrillance au focus
