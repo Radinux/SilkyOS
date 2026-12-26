@@ -5,6 +5,8 @@
 #include <sys/time.h>
 #include <mbedtls/base64.h>
 #include <string>
+#include <Update.h>
+#include <freertos/stream_buffer.h>
 #include "Battery.h"
 #include "Bluetooth.h"
 #include "Theme.h"
@@ -15,6 +17,7 @@
 #include "Network.h"
 #include "PsramAlloc.h"
 #include "Lvgl.h"
+#include "Rollback.h"
 
 // =====================================================================================
 //  Protocole SilkyOS <-> app Compagnon
@@ -38,6 +41,9 @@
 //    {"t":"pochette","n":3,"i":0,"d":"<base64>"}  Pochette (JPEG 88 px) en n morceaux ; n 0 : aucune
 //    {"t":"icone","app":"..","n":3,"i":0,"d":".."} Icône d'une app (32 px, RGB565 brut), avant sa notif
 //    {"t":"capture"}                          Demande une capture de l'écran (réponse "ecran")
+//    {"t":"ota","taille":2315408,"md5":"<32 hex>"}  Mise à jour par Bluetooth : Silky répond "ota" pret,
+//                                             puis le firmware brut arrive sur la caractéristique OTA
+//                                             (écritures sans réponse, dans l'ordre)
 //  Après une modification des villes, SilkyOS renvoie "info" (la liste à jour).
 //
 //  SilkyOS -> téléphone (notifications sur TX) :
@@ -48,11 +54,17 @@
 //                                             ou météo de plus de 30 min sans WiFi
 //    {"t":"ecran","w":170,"h":320,"n":71,"i":0,"d":"<base64>"}
 //                                             Capture de l'écran (RGB565 petit-boutiste) en n morceaux
+//    {"t":"ota","pret":1}                     Prêt à recevoir le firmware
+//    {"t":"ota","recu":16384}                 Octets écrits en flash (tous les 8 Ko) : le téléphone
+//                                             n'a jamais plus de 32 Ko d'avance
+//    {"t":"ota","fin":1}                      Firmware vérifié (MD5) et installé : Silky redémarre
+//    {"t":"ota","err":".."}                   Échec : l'ancien firmware reste en place
 // =====================================================================================
 
 static const char *UUID_SERVICE = "C376A333-7D4F-4A0B-B71C-5C2C3BE779AD";
 static const char *UUID_RX      = "DAA9C59C-9171-49A3-B25B-0AEE044B351C";   // Téléphone → SilkyOS
 static const char *UUID_TX      = "FB68D424-9B93-434E-9331-C0D9072FE72F";   // SilkyOS → téléphone
+static const char *UUID_OTA     = "5B1F0A7E-3C2D-4E8B-9A61-7D0C2B4F8E13";   // Firmware, octets bruts
 
 static const char *NOM_BLE = "SilkyOS";
 
@@ -278,6 +290,25 @@ class CallbacksTx : public NimBLECharacteristicCallbacks {
   void onSubscribe(NimBLECharacteristic *, NimBLEConnInfo &, uint16_t valeur) override {
     abonne = (valeur != 0);
     derniereInfo = millis();                   // Le téléphone va dire "bonjour" : pas d'info en double
+  }
+};
+
+// ================= Mise à jour par Bluetooth =================
+// Les paquets arrivent dans la pile Bluetooth ; on les met de côté (64 Ko en PSRAM) et
+// btTache les écrit en flash : jamais d'écriture flash dans le rappel Bluetooth.
+static const size_t   TAILLE_FLUX_OTA = 64 * 1024;
+static const uint32_t ECART_ACK_OTA   = 8 * 1024;
+static StreamBufferHandle_t fluxOta = nullptr;
+static StaticStreamBuffer_t fluxOtaStruct;
+static volatile bool     otaActif = false;
+static volatile bool     otaDebordement = false;
+static uint32_t          otaTaille = 0, otaRecu = 0, otaAck = 0, otaDernier = 0;
+
+class CallbacksOta : public NimBLECharacteristicCallbacks {
+  void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &) override {
+    if (!otaActif) return;
+    NimBLEAttValue v = c->getValue();
+    if (xStreamBufferSend(fluxOta, v.data(), v.length(), 0) != v.length()) otaDebordement = true;
   }
 };
 
@@ -576,6 +607,76 @@ void musiqueCommande(MusiqueCmd c) {
   portEXIT_CRITICAL(&verrouMusique);
 }
 
+static void otaErreur(const char *pourquoi) {
+  Serial.printf("[OTA BT] Echec : %s\n", pourquoi);
+  if (otaActif) Update.abort();
+  otaActif = false;
+  netOtaSignaler(OTA_ECHEC, 0);
+  JsonDocument r;
+  r["t"] = "ota";
+  r["err"] = pourquoi;
+  String s;
+  serializeJson(r, s);
+  envoyer(s);
+}
+
+static void traiterOta(JsonDocument &doc) {
+  uint32_t taille = doc["taille"] | 0;
+  const char *md5 = doc["md5"] | "";
+  if (otaActif) { otaErreur("Déjà en cours"); return; }
+  if (!taille || strlen(md5) != 32) { otaErreur("Demande invalide"); return; }
+  if (!batteryOnUsb() && batteryPercent() < 15) { otaErreur("Batterie trop faible"); return; }
+  if (!Update.begin(taille)) { otaErreur(Update.errorString()); return; }
+  Update.setMD5(md5);
+  if (!fluxOta) {
+    uint8_t *mem = (uint8_t *)heap_caps_malloc(TAILLE_FLUX_OTA + 1, MALLOC_CAP_SPIRAM);
+    if (!mem) { Update.abort(); otaErreur("Mémoire"); return; }
+    fluxOta = xStreamBufferCreateStatic(TAILLE_FLUX_OTA, 1, mem, &fluxOtaStruct);
+  }
+  xStreamBufferReset(fluxOta);
+  otaTaille = taille;
+  otaRecu = otaAck = 0;
+  otaDernier = millis();
+  otaDebordement = false;
+  otaActif = true;
+  netOtaSignaler(OTA_EN_COURS, 0);
+  Serial.printf("[OTA BT] Reception de %u octets\n", (unsigned)taille);
+  envoyer("{\"t\":\"ota\",\"pret\":1}");
+}
+
+// Dans btTache : vide le tampon vers la flash, accuse réception, termine
+static void otaTache() {
+  if (!otaActif) return;
+  if (!connecte)      { otaErreur("Téléphone déconnecté"); return; }
+  if (otaDebordement) { otaErreur("Trop rapide (tampon plein)"); return; }
+  static uint8_t bloc[4096];                       // En RAM interne : la flash n'écrit pas depuis la PSRAM
+  for (int tour = 0; tour < 8 && otaRecu < otaTaille; tour++) {
+    size_t voulu = min((uint32_t)sizeof(bloc), otaTaille - otaRecu);
+    size_t n = xStreamBufferReceive(fluxOta, bloc, voulu, 0);
+    if (!n) break;
+    if (Update.write(bloc, n) != n) { otaErreur(Update.errorString()); return; }
+    otaRecu += n;
+    otaDernier = millis();
+  }
+  if (otaRecu - otaAck >= ECART_ACK_OTA || (otaRecu == otaTaille && otaAck != otaRecu)) {
+    otaAck = otaRecu;
+    netOtaSignaler(OTA_EN_COURS, min((uint64_t)99, (uint64_t)otaRecu * 100 / otaTaille));
+    envoyer(String("{\"t\":\"ota\",\"recu\":") + otaRecu + "}");
+  }
+  if (otaRecu < otaTaille) {
+    if (millis() - otaDernier > 15000) otaErreur("Plus rien reçu");
+    return;
+  }
+  if (!Update.end()) { otaErreur(Update.errorString()); return; }   // MD5 vérifié ici
+  otaActif = false;
+  rollbackArmer();                                 // Le prochain démarrage sera à l'essai
+  netOtaSignaler(OTA_REUSSI, 100);
+  envoyer("{\"t\":\"ota\",\"fin\":1}");
+  Serial.println("[OTA BT] Installation reussie, redemarrage...");
+  delay(2500);                                     // Le temps de voir "Redémarrage…" et d'envoyer
+  ESP.restart();
+}
+
 static void traiterLigne(char *ligne) {
   JsonDocument doc(allocPsram());
   DeserializationError err = deserializeJson(doc, (const char *)ligne);
@@ -597,6 +698,7 @@ static void traiterLigne(char *ligne) {
   else if (strcmp(type, "notif")   == 0) uiNotifier(doc["app"] | "", doc["titre"] | "", doc["texte"] | "");
   else if (strcmp(type, "capture") == 0) captureDemandee = true;
   else if (strcmp(type, "theme")   == 0) themeGraineTelephone(doc["graine"] | 0x0A84FF);
+  else if (strcmp(type, "ota")     == 0) traiterOta(doc);
   else Serial.printf("[BT] Message \"%s\" inconnu\n", type);
 }
 
@@ -627,6 +729,10 @@ void btInit() {
       service->createCharacteristic(UUID_RX, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR |
                                              NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN);
   caracRx->setCallbacks(new CallbacksRx());
+  NimBLECharacteristic *caracOta =
+      service->createCharacteristic(UUID_OTA, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR |
+                                              NIMBLE_PROPERTY::WRITE_ENC | NIMBLE_PROPERTY::WRITE_AUTHEN);
+  caracOta->setCallbacks(new CallbacksOta());
   service->start();
 
   hid = new NimBLEHIDDevice(serveur);
@@ -704,6 +810,7 @@ void btTache() {
     traiterLigne(ligne);
     heap_caps_free(ligne);
   }
+  otaTache();
 
   static const char *const NOMS_CMD[] = { "lecture", "suivant", "precedent", "vol+", "vol-" };
   MusiqueCmd c;

@@ -14,6 +14,10 @@ object Protocole {
     val RX: UUID      = UUID.fromString("daa9c59c-9171-49a3-b25b-0aee044b351c")   // Téléphone → SilkyOS
     val TX: UUID      = UUID.fromString("fb68d424-9b93-434e-9331-c0d9072fe72f")   // SilkyOS → téléphone
     val CCCD: UUID    = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")   // Abonnement aux notifications
+    val OTA: UUID     = UUID.fromString("5b1f0a7e-3c2d-4e8b-9a61-7d0c2b4f8e13")   // Firmware, octets bruts
+
+    /** Annonce une mise à jour : Silky répond {"t":"ota","pret":1}, puis le firmware part sur OTA. */
+    fun ota(taille: Int, md5: String) = JSONObject().put("t", "ota").put("taille", taille).put("md5", md5).toString()
 
     fun bonjour() = JSONObject().put("t", "bonjour").toString()
 

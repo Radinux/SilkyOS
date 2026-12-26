@@ -24,6 +24,7 @@ object Stockage {
     // --- Dernier état connu de SilkyOS ---
     fun enregistrerInfo(ctx: Context, info: InfoSilky) = prefs(ctx).edit {
         putString("fw", info.version)
+        putInt("build", info.build)
         putInt("bat", info.batterie)
         putBoolean("chg", info.enCharge)
         putString("villes", org.json.JSONArray(info.villes.map {
@@ -39,7 +40,7 @@ object Stockage {
     fun info(ctx: Context): Etat? {
         val p = prefs(ctx)
         val fw = p.getString("fw", null) ?: return null
-        return Etat(fw, p.getInt("bat", -1), p.getBoolean("chg", false), lireVilles(p.getString("villes", null)))
+        return Etat(fw, p.getInt("build", 0), p.getInt("bat", -1), p.getBoolean("chg", false), lireVilles(p.getString("villes", null)))
     }
 
     // --- Dernière synchro ---
@@ -87,6 +88,6 @@ object Stockage {
         return Lieu(nom, lat, lon)
     }
 
-    data class Etat(val version: String, val batterie: Int, val enCharge: Boolean, val villes: List<Lieu>)
+    data class Etat(val version: String, val build: Int, val batterie: Int, val enCharge: Boolean, val villes: List<Lieu>)
     data class Synchro(val quand: Long, val ok: Boolean, val message: String)
 }

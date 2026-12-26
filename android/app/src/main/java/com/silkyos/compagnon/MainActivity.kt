@@ -78,9 +78,15 @@ private val PERMISSIONS = arrayOf(
 )
 
 class MainActivity : ComponentActivity() {
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        lireFirmwareDemande(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        lireFirmwareDemande(intent)
         // Une fois : demander à échapper à l'économie d'énergie (sinon Android coupe le service)
         if (Stockage.adresse(this) != null && !Batterie.libre(this) && !Stockage.batterieDemandee(this)) {
             Stockage.marquerBatterieDemandee(this)
@@ -123,6 +129,13 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** adb : firmware déposé dans Android/data/com.silkyos.compagnon/files, nommé en extra "firmware". */
+private fun android.app.Activity.lireFirmwareDemande(i: android.content.Intent?) {
+    val nom = i?.getStringExtra("firmware") ?: return
+    val f = java.io.File(getExternalFilesDir(null), java.io.File(nom).name)
+    if (f.isFile) MajSilky.fichierDemande = f
+}
+
 @Composable
 private fun Ecran() {
     val ctx = LocalContext.current
@@ -132,7 +145,6 @@ private fun Ecran() {
     var auto by remember { mutableStateOf(Stockage.synchroAuto(ctx)) }
     var etape by remember { mutableStateOf<String?>(null) }     // Non nul pendant une synchro
     var rafraichir by remember { mutableIntStateOf(0) }          // Relit l'état stocké
-    var reveil by remember { mutableIntStateOf(0) }              // Rallume l'écran de la réplique
     var recherche by remember { mutableStateOf(false) }
     val trouves = remember { mutableStateListOf<Pair<String, String>>() }   // (nom, adresse)
 
@@ -150,7 +162,6 @@ private fun Ecran() {
             val r = Synchro.lancer(ctx, premierPlan = true, commande = commande) { etape = it }
             etape = null
             rafraichir++
-            if (r.isSuccess) reveil++
         }
     }
 
@@ -168,17 +179,6 @@ private fun Ecran() {
     val synchro = remember(rafraichir, adresse) { Stockage.derniereSynchro(ctx) }
     val meteo = remember(rafraichir, adresse) { Stockage.meteo(ctx) }
 
-    val affichage = when {
-        !autorise -> Affichage.Eteint
-        adresse == null -> if (recherche) Affichage.Recherche else Affichage.Eteint
-        else -> Affichage.Allume(
-            meteo = meteo.firstOrNull(),
-            batterie = etat?.batterie ?: -1,
-            enCharge = etat?.enCharge ?: false,
-            liaison = etape != null,
-        )
-    }
-
     Column(
         Modifier
             .fillMaxSize()
@@ -187,11 +187,9 @@ private fun Ecran() {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        Appareil(affichage, reveil)
-        Text(
-            if (adresse != null && etat != null) "SilkyOS ${etat.version}" else "SilkyOS",
-            color = Coul.texte2, fontSize = 13.sp,
-            modifier = Modifier.padding(start = 6.dp, top = 8.dp),
+        EnTete(
+            etat = if (adresse != null) etat else null,
+            occupe = etape != null,
         )
         Spacer(Modifier.height(24.dp))
 
@@ -219,6 +217,7 @@ private fun Ecran() {
                     Spacer(Modifier.height(12.dp))
                     EtatSynchro(synchro)
                 }
+                MiseAJour(buildSilky = etat?.build ?: 0, occupe = etape != null)
 
                 Spacer(Modifier.height(32.dp))
                 Villes(
@@ -582,3 +581,39 @@ private fun GrosBouton(onClick: () -> Unit, actif: Boolean = true, contenu: @Com
 internal fun quand(ms: Long): String =
     if (DateUtils.isToday(ms)) "à " + SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(ms))
     else DateUtils.getRelativeTimeSpanString(ms).toString().replaceFirstChar { it.lowercase() }
+
+
+/** En-tête : le nom, et l'essentiel de Silky en pastilles (batterie, version). */
+@Composable
+private fun EnTete(etat: Stockage.Etat?, occupe: Boolean) {
+    Column(Modifier.padding(start = 4.dp, top = 8.dp)) {
+        Text("Silky", color = Coul.texte, fontSize = 40.sp, fontWeight = FontWeight.Normal)
+        if (etat != null) {
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                Pastille(
+                    when {
+                        etat.enCharge -> "En charge"
+                        etat.batterie >= 0 -> "Batterie ${etat.batterie} %"
+                        else -> "Batterie ?"
+                    },
+                    accent = etat.enCharge,
+                )
+                Pastille(if (occupe) "Synchro…" else "SilkyOS ${etat.version}", accent = false)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Pastille(texte: String, accent: Boolean) {
+    Text(
+        texte,
+        color = if (accent) Coul.surAccent else Coul.texte,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
+        modifier = Modifier
+            .background(if (accent) Coul.accent else Coul.surfaceHaute, CircleShape)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}

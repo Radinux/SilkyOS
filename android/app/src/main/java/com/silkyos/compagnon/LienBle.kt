@@ -39,6 +39,7 @@ class LienBle(private val ctx: Context) {
 
     private var gatt: BluetoothGatt? = null
     private var rx: BluetoothGattCharacteristic? = null
+    private var ota: BluetoothGattCharacteristic? = null
     private var tailleMorceau = 20
     @Volatile private var rapide = true                // Priorité de connexion haute (débit) ou économe
     @Volatile private var dernierEnvoi = 0L
@@ -120,8 +121,17 @@ class LienBle(private val ctx: Context) {
 
         g.discoverServices()
         attendre<Evt.Services>(10_000, "services")
-        val service = g.getService(Protocole.SERVICE)
+        var service = g.getService(Protocole.SERVICE)
             ?: throw IOException("Cet appareil n'est pas un SilkyOS")
+        // Silky mis à jour (nouvelle caractéristique) : Android garde l'ancienne liste en cache
+        if (service.getCharacteristic(Protocole.OTA) == null &&
+            runCatching { g.javaClass.getMethod("refresh").invoke(g) as Boolean }.getOrDefault(false)) {
+            delay(600)
+            g.discoverServices()
+            attendre<Evt.Services>(10_000, "services")
+            service = g.getService(Protocole.SERVICE) ?: throw IOException("Cet appareil n'est pas un SilkyOS")
+        }
+        ota = service.getCharacteristic(Protocole.OTA)
         rx = service.getCharacteristic(Protocole.RX)
         val tx = service.getCharacteristic(Protocole.TX)
         if (rx == null || tx == null) throw IOException("Firmware SilkyOS trop ancien")
@@ -167,6 +177,39 @@ class LienBle(private val ctx: Context) {
                 delay(800)
             }
             i += morceau.size
+        }
+    }
+
+    /** Taille utile d'un paquet (MTU - 3). */
+    val morceau: Int get() = tailleMorceau
+
+    /** Un paquet de firmware, sans réponse de Silky (Android confirme quand il est parti). */
+    suspend fun envoyerOta(octets: ByteArray, debut: Int, n: Int) {
+        val g = gatt ?: throw IOException("Pas connecté")
+        val c = ota ?: throw IOException("Silky est trop ancien pour la mise à jour Bluetooth : mets-le à jour une fois en WiFi")
+        dernierEnvoi = SystemClock.elapsedRealtime()
+        if (!rapide) {
+            rapide = true
+            runCatching { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH) }
+        }
+        val paquet = octets.copyOfRange(debut, debut + n)
+        var essai = 0
+        while (true) {
+            val r = g.writeCharacteristic(c, paquet, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
+            if (r == BluetoothStatusCodes.SUCCESS) break
+            if (r != BluetoothStatusCodes.ERROR_GATT_WRITE_REQUEST_BUSY || ++essai > 300) throw IOException("Envoi refusé ($r)")
+            delay(10)
+        }
+        val e = attendre<Evt.Ecriture>(5_000, "firmware")
+        if (e.statut != BluetoothGatt.GATT_SUCCESS) throw IOException("Envoi échoué (${e.statut})")
+    }
+
+    /** Un message de ce type déjà arrivé, sans attendre (les autres sont jetés). */
+    fun essayerRecevoir(type: String): JSONObject? {
+        while (true) {
+            val ligne = lignes.tryReceive().getOrNull() ?: return null
+            val o = runCatching { JSONObject(ligne) }.getOrNull() ?: continue
+            if (o.optString("t") == type) return o
         }
     }
 
@@ -222,6 +265,7 @@ class LienBle(private val ctx: Context) {
         }
         gatt = null
         rx = null
+        ota = null
         connecte = false
     }
 }

@@ -251,10 +251,12 @@ static void detailExit() {
 // =====================================================================
 //  Page principale : une ville par écran, comme sur une montre. La molette
 //  passe d'une ville à l'autre ; un clic ouvre ses détails. Dernière page :
-//  actualiser. Le fond prend la couleur du ciel, la température est géante.
+//  actualiser. Pas de carte : tout sur le noir, la température géante,
+//  l'icône du ciel en couleur, et les trois jours en colonnes en bas.
 // =====================================================================
 struct PageVille {
   lv_obj_t *page, *nom, *temp, *icone, *desc, *min, *max, *pluie;
+  lv_obj_t *jours, *jour[NB_PREVIS], *jIco[NB_PREVIS], *jTemp[NB_PREVIS];   // Prévisions (portrait)
   uint32_t  maj;                                  // majMillis déjà affiché (0 = pas de données)
 };
 
@@ -278,15 +280,12 @@ static void majPage(PageVille &p, const Meteo *m) {
     lv_label_set_text(p.min, "");
     lv_label_set_text(p.max, "");
     lv_label_set_text(p.pluie, "");
-    lv_obj_set_style_bg_color(p.page, lv_color_hex(COUL_CARTE), 0);
+    if (p.jours) lv_obj_set_hidden(p.jours, true);
     return;
   }
   const char *ico;
   uint32_t ciel;
   iconeMeteo(m->code, &ico, &ciel);
-
-  // Le ciel teinte la page (aplat : un dégradé fait des bandes sur cet écran 16 bits)
-  lv_obj_set_style_bg_color(p.page, lv_color_mix(lv_color_hex(ciel), lv_color_hex(COUL_FOND), 46), 0);
 
   lv_obj_set_style_text_font(p.temp, m->temp <= -10 ? g.chiffresMoyens : g.chiffres, 0);
   lv_label_set_text_fmt(p.temp, "%d°", m->temp);
@@ -297,6 +296,26 @@ static void majPage(PageVille &p, const Meteo *m) {
     lv_label_set_text_fmt(p.min, LV_SYMBOL_DOWN " %d°", m->tmin[0]);
     lv_label_set_text_fmt(p.max, LV_SYMBOL_UP " %d°", m->tmax[0]);
     lv_label_set_text_fmt(p.pluie, LV_SYMBOL_TINT " %u%%", m->pluie);
+  }
+
+  if (!p.jours) return;
+  struct tm t;
+  bool heure = clockGet(&t);
+  uint8_t nb = min(m->nbJours, NB_PREVIS);
+  lv_obj_set_hidden(p.jours, nb == 0);
+  for (uint8_t i = 0; i < NB_PREVIS; i++) {
+    lv_obj_t *col = lv_obj_get_parent(p.jour[i]);
+    lv_obj_set_hidden(col, i >= nb);
+    if (i >= nb) continue;
+    const char *nom = (i == 0) ? T("Auj.", "Today") : (i == 1) ? T("Dem.", "Tmrw")
+                    : (heure ? (langueAnglais() ? joursEn : jours)[(t.tm_wday + 2) % 7] : "J+2");
+    lv_label_set_text(p.jour[i], nom);
+    const char *ic;
+    uint32_t c;
+    iconeMeteo(m->codeJour[i], &ic, &c);
+    lv_label_set_text(p.jIco[i], ic);
+    lv_obj_set_style_text_color(p.jIco[i], vif(c), 0);
+    lv_label_set_text_fmt(p.jTemp[i], "%d° %d°", m->tmax[i], m->tmin[i]);
   }
 }
 
@@ -385,12 +404,9 @@ static void pageCb(lv_event_t *e) {
 // Une page plein écran, focusable : la molette passe de l'une à l'autre
 static lv_obj_t *creerPageVide(lv_obj_t *pager, uint8_t i) {
   lv_obj_t *p = lv_button_create(pager);
-  lv_obj_remove_style_all(p);
+  lv_obj_remove_style_all(p);                     // Pas de carte : la page est l'écran même
   lv_obj_set_size(p, lv_pct(100), lv_pct(100));
-  lv_obj_set_style_radius(p, uiPx(18), 0);
-  lv_obj_set_style_bg_opa(p, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(p, lv_color_hex(COUL_FOND), 0);
-  lv_obj_set_style_pad_all(p, uiPx(8), 0);
+  lv_obj_set_style_pad_all(p, uiPx(6), 0);
   lv_obj_add_flag(p, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
   lv_obj_add_event_cb(p, pageFocusCb, LV_EVENT_FOCUSED, (void *)(uintptr_t)i);
   return p;
@@ -435,6 +451,25 @@ static void creerPageVille(lv_obj_t *pager, uint8_t i) {
   v.min   = etiquette(bas, g.texte, vif(COUL_FROID));
   v.max   = etiquette(bas, g.texte, vif(COUL_CHAUD));
   v.pluie = etiquette(bas, g.texte, vif(COUL_EAU));
+
+  // Portrait : les trois jours en colonnes (jour, icône, max min), sans cadre
+  v.jours = nullptr;
+  if (!pay) {
+    v.jours = boite(v.page, LV_FLEX_FLOW_ROW);
+    lv_obj_set_width(v.jours, lv_pct(100));
+    lv_obj_set_flex_align(v.jours, LV_FLEX_ALIGN_SPACE_AROUND, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    for (uint8_t j = 0; j < NB_PREVIS; j++) {
+      lv_obj_t *col = boite(v.jours, LV_FLEX_FLOW_COLUMN);
+      lv_obj_set_style_pad_row(col, uiPx(2), 0);
+      v.jour[j]  = etiquette(col, g.mini, lv_color_hex(COUL_TEXTE_2));
+      v.jIco[j]  = etiquette(col, g.icone, lv_color_hex(COUL_TEXTE));
+      v.jTemp[j] = etiquette(col, g.mini, lv_color_hex(COUL_TEXTE));
+    }
+  }
+
+  // Le nom de la ville, discret ; l'icône du ciel, grande
+  lv_obj_set_style_text_color(v.nom, lv_color_hex(COUL_TEXTE_2), 0);
+  lv_obj_set_style_text_font(v.icone, g.iconeGrande, 0);
 
   v.maj = UINT32_MAX;                             // Force le premier affichage
 }
@@ -481,9 +516,9 @@ void meteoCreate(lv_obj_t *contenu) {
   lv_obj_set_size(rond, uiPx(64), uiPx(64));
   lv_obj_set_style_radius(rond, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_bg_opa(rond, LV_OPA_COVER, 0);
-  lv_obj_set_style_bg_color(rond, lv_color_mix(lv_color_hex(COUL_ACCENT), lv_color_hex(COUL_FOND), 60), 0);
+  lv_obj_set_style_bg_color(rond, lv_color_hex(COUL_CONTENEUR), 0);
   lv_obj_remove_flag(rond, LV_OBJ_FLAG_CLICKABLE);
-  lv_obj_t *ico = etiquette(rond, g.titre, lv_color_hex(COUL_ACCENT));
+  lv_obj_t *ico = etiquette(rond, g.titre, lv_color_hex(COUL_SUR_CONTENEUR));
   lv_label_set_text(ico, LV_SYMBOL_REFRESH);
   lv_obj_center(ico);
   lv_obj_t *act = etiquette(fin, g.texte, lv_color_hex(COUL_TEXTE));
