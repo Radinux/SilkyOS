@@ -92,7 +92,22 @@ static volatile int32_t  codeAffiche = -1;
 static volatile int8_t   resultatAssociation = 0;
 static NimBLEServer     *serveurBle = nullptr;
 static const uint16_t    AUCUNE = 0xFFFF;
-static volatile uint16_t poigneeOk = AUCUNE;       // La connexion authentifiée (le téléphone associé)
+// Connexions authentifiées : le téléphone, et parfois le PC (mise à jour par Bluetooth)
+static const uint8_t     NB_POIGNEES = 3;
+static volatile uint16_t poigneesOk[NB_POIGNEES] = { AUCUNE, AUCUNE, AUCUNE };
+static bool poigneeAjouter(uint16_t h) {
+  for (auto &p : poigneesOk) if (p == h) return true;
+  for (auto &p : poigneesOk) if (p == AUCUNE) { p = h; return true; }
+  return false;
+}
+static bool poigneeRetirer(uint16_t h) {          // Vrai si c'était une connexion authentifiée
+  for (auto &p : poigneesOk) if (p == h) { p = AUCUNE; return true; }
+  return false;
+}
+static bool aucunePoignee() {
+  for (auto p : poigneesOk) if (p != AUCUNE) return false;
+  return true;
+}
 static volatile uint16_t demande   = AUCUNE;       // Un inconnu qui attend qu'on accepte
 static volatile uint32_t demandeDebut = 0, refusFin = 0;
 static NimBLEAddress     adresseDemande;
@@ -202,8 +217,8 @@ class CallbacksServeur : public NimBLEServerCallbacks {
       }
       return;
     }
-    abonne = false;
-    Serial.println("[BT] Telephone connecte");
+    if (aucunePoignee()) abonne = false;         // Un 2e appareil ne coupe pas l'écoute du premier
+    Serial.println("[BT] Appareil associe connecte");
     // Associé : chiffrement silencieux. Nouveau : association avec le code affiché par Silky
     NimBLEDevice::startSecurity(info.getConnHandle());
   }
@@ -230,7 +245,7 @@ class CallbacksServeur : public NimBLEServerCallbacks {
     }
     hidPret   = true;
     connecte  = true;                            // Seulement maintenant : on peut lui parler
-    poigneeOk = info.getConnHandle();
+    poigneeAjouter(info.getConnHandle());
     if (associationActive()) {
       resultatAssociation = 1;
       associationOuverte = false;                // Un téléphone à la fois
@@ -247,11 +262,15 @@ class CallbacksServeur : public NimBLEServerCallbacks {
 
   void onDisconnect(NimBLEServer *, NimBLEConnInfo &info, int raison) override {
     if (info.getConnHandle() == demande) demande = AUCUNE;
-    if (info.getConnHandle() != poigneeOk) {     // Un inconnu refusé : rien à défaire
+    if (!poigneeRetirer(info.getConnHandle())) { // Un inconnu refusé : rien à défaire
       NimBLEDevice::startAdvertising();
       return;
     }
-    poigneeOk = AUCUNE;
+    if (!aucunePoignee()) {                      // Le PC part, le téléphone reste (ou l'inverse)
+      Serial.printf("[BT] Un appareil deconnecte (%d), un autre reste\n", raison);
+      NimBLEDevice::startAdvertising();
+      return;
+    }
     connecte = false;
     abonne   = false;
     hidPret  = false;
